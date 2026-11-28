@@ -18,10 +18,7 @@ export function SpeedChart({ activity }: SpeedChartProps) {
   const timeline = buildTimeline(activity);
 
   return (
-    <figure className="speed-chart">
-      <figcaption className="speed-chart__title">
-        Speed over elapsed time
-      </figcaption>
+    <figure className="speed-chart" aria-label={`Speed over elapsed time: ${activity.fileName}`}>
       <div className="speed-chart__plot">
         <ResponsiveContainer width="100%" height="100%">
           <LineChart

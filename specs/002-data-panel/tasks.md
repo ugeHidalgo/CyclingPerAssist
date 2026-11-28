@@ -1,7 +1,5 @@
 ---
-
 description: "Implementation tasks for the Data Panel Experience feature"
-
 ---
 
 # Tasks: Data Panel Experience
@@ -24,9 +22,9 @@ description: "Implementation tasks for the Data Panel Experience feature"
 
 **Purpose**: Establish the .NET API project and development integration required by the planned full-stack application.
 
-- [X] T001 Create `backend/CyclingPerformanceAssistant.sln`, the .NET 10 API project at `backend/src/CyclingPerformanceAssistant.Api/CyclingPerformanceAssistant.Api.csproj`, and the xUnit project at `backend/tests/CyclingPerformanceAssistant.Api.Tests/CyclingPerformanceAssistant.Api.Tests.csproj`; add both projects to the solution and configure the API launch profile in `backend/src/CyclingPerformanceAssistant.Api/Properties/launchSettings.json` to listen on `http://localhost:5000`.
-- [X] T002 Add EF Core 10, Npgsql EF Core 10.x, and EF migration tooling references to `backend/src/CyclingPerformanceAssistant.Api/CyclingPerformanceAssistant.Api.csproj`; add xUnit and ASP.NET Core integration-test references to `backend/tests/CyclingPerformanceAssistant.Api.Tests/CyclingPerformanceAssistant.Api.Tests.csproj`.
-- [X] T003 [P] Configure the Vite development server in `vite.config.ts` to proxy same-origin `/api` requests to `http://localhost:5000`.
+- [x] T001 Create `backend/CyclingPerformanceAssistant.sln`, the .NET 10 API project at `backend/src/CyclingPerformanceAssistant.Api/CyclingPerformanceAssistant.Api.csproj`, and the xUnit project at `backend/tests/CyclingPerformanceAssistant.Api.Tests/CyclingPerformanceAssistant.Api.Tests.csproj`; add both projects to the solution and configure the API launch profile in `backend/src/CyclingPerformanceAssistant.Api/Properties/launchSettings.json` to listen on `http://localhost:5000`.
+- [x] T002 Add EF Core 10, Npgsql EF Core 10.x, and EF migration tooling references to `backend/src/CyclingPerformanceAssistant.Api/CyclingPerformanceAssistant.Api.csproj`; add xUnit and ASP.NET Core integration-test references to `backend/tests/CyclingPerformanceAssistant.Api.Tests/CyclingPerformanceAssistant.Api.Tests.csproj`.
+- [x] T003 [P] Configure the Vite development server in `vite.config.ts` to proxy same-origin `/api` requests to `http://localhost:5000`.
 
 ---
 
@@ -34,8 +32,8 @@ description: "Implementation tasks for the Data Panel Experience feature"
 
 **Purpose**: Establish the shared client model and application runtime used by all user stories.
 
-- [X] T004 Define shared Data Area and Data Panel setup types, client source state, and default panel values in `src/domain/panelSetup.ts`; initialize at the Data Area's upper-left with its width and half its height, subject to the 200-by-200-pixel minimum, an empty title, and no selected source.
-- [X] T005 Configure the single-container runtime in `Dockerfile`, `compose.yaml`, `backend/src/CyclingPerformanceAssistant.Api/Runtime/entrypoint.sh`, and `backend/src/CyclingPerformanceAssistant.Api/Runtime/supervisord.conf`: build the SPA and API, name the Compose service `frontend` and the supervised ASP.NET Core process `backend`, run PostgreSQL 16 and Kestrel under supervision, mount a named `PGDATA` volume, publish only the loopback web port, order startup by database readiness, and shut both processes down gracefully.
+- [x] T004 Define shared Data Area and Data Panel setup types, client source state, and default panel values in `src/domain/panelSetup.ts`; initialize at the Data Area's upper-left with its width and half its height, subject to the 200-by-200-pixel minimum, an empty title, and no selected source.
+- [x] T005 Configure the single-container runtime in `Dockerfile`, `compose.yaml`, `backend/src/CyclingPerformanceAssistant.Api/Runtime/entrypoint.sh`, and `backend/src/CyclingPerformanceAssistant.Api/Runtime/supervisord.conf`: build the SPA and API, name the Compose service `frontend` and the supervised ASP.NET Core process `backend`, run PostgreSQL 16 and Kestrel under supervision, mount a named `PGDATA` volume, publish only the loopback web port, order startup by database readiness, and shut both processes down gracefully.
 
 **Checkpoint**: Shared client types and the planned local application runtime are available before story implementation.
 
@@ -49,17 +47,17 @@ description: "Implementation tasks for the Data Panel Experience feature"
 
 ### Tests for User Story 1
 
-- [X] T006 [P] [US1] Add reducer tests in `tests/unit/importState.test.ts` that prove a failed replacement retains the last successfully loaded activity and that stale import results cannot replace a newer selection.
-- [X] T007 [P] [US1] Add integration coverage in `tests/integration/activityLoading.test.tsx` for the blank default panel, successful FIT selection, filename and chart display, and failed-replacement behavior.
-- [X] T008 [P] [US1] Add browser scenarios in `tests/e2e/activity.spec.ts` for selecting an authorized local FIT file, displaying its filename and chart, and preserving local-only file access.
+- [x] T006 [P] [US1] Add reducer tests in `tests/unit/importState.test.ts` that prove a failed replacement retains the last successfully loaded activity and that stale import results cannot replace a newer selection.
+- [x] T007 [P] [US1] Add integration coverage in `tests/integration/activityLoading.test.tsx` for the blank default panel, successful FIT selection, filename and chart display, and failed-replacement behavior.
+- [x] T008 [P] [US1] Add browser scenarios in `tests/e2e/activity.spec.ts` for selecting an authorized local FIT file, displaying its filename and chart, and preserving local-only file access.
 
 ### Implementation for User Story 1
 
-- [X] T009 [US1] Create the initial Data Panel structure and render exactly one panel with title, chart, and options regions at the specified default geometry in `src/components/DataPanel/DataPanel.tsx`, `src/components/DataPanel/OptionsPanel.tsx`, `src/app/ActivityScreen.tsx`, and `src/styles/theme.css`.
-- [X] T010 [US1] Adapt the existing file picker and import flow to open from the panel's options area, parse through the existing FIT adapter without moving or copying the source file, display the selected filename immediately beside the options button and existing warnings, and retain the prior chart on failure in `src/components/ActivityPicker.tsx` and `src/app/ActivityScreen.tsx`.
-- [X] T011 [US1] Make the existing chart fill the Data Panel's remaining center area and respond to panel-size changes without changing activity measurements in `src/components/SpeedChart.tsx` and `src/styles/theme.css`.
-- [X] T012 [US1] Implement browser-local storage and retrieval of `FileSystemFileHandle` objects under client-generated opaque UUIDs, with feature detection and explicit storage errors, in `src/storage/activityFileHandles.ts`; never store file bytes.
-- [X] T013 [US1] Connect file selection to the in-memory panel source state and local handle store in `src/app/ActivityScreen.tsx`, `src/components/ActivityPicker.tsx`, `src/domain/panelSetup.ts`, and `src/storage/activityFileHandles.ts`; retain the session-only file-picker fallback when persistent handles are unsupported.
+- [x] T009 [US1] Create the initial Data Panel structure and render exactly one panel with title, chart, and options regions at the specified default geometry in `src/components/DataPanel/DataPanel.tsx`, `src/components/DataPanel/OptionsPanel.tsx`, `src/app/ActivityScreen.tsx`, and `src/styles/theme.css`.
+- [x] T010 [US1] Adapt the existing file picker and import flow to open from the panel's options area, parse through the existing FIT adapter without moving or copying the source file, display the selected filename beside the options button and any warning icon, and retain the prior chart on failure in `src/components/ActivityPicker.tsx` and `src/app/ActivityScreen.tsx`.
+- [x] T011 [US1] Make the existing chart fill the Data Panel's remaining center area and respond to panel-size changes without changing activity measurements in `src/components/SpeedChart.tsx` and `src/styles/theme.css`.
+- [x] T012 [US1] Implement browser-local storage and retrieval of `FileSystemFileHandle` objects under client-generated opaque UUIDs, with feature detection and explicit storage errors, in `src/storage/activityFileHandles.ts`; never store file bytes.
+- [x] T013 [US1] Connect file selection to the in-memory panel source state and local handle store in `src/app/ActivityScreen.tsx`, `src/components/ActivityPicker.tsx`, `src/domain/panelSetup.ts`, and `src/storage/activityFileHandles.ts`; retain the session-only file-picker fallback when persistent handles are unsupported.
 
 **Checkpoint**: A user can view the existing chart in a default panel, select a local activity, and recover from a failed replacement without losing the last valid chart.
 
@@ -73,17 +71,18 @@ description: "Implementation tasks for the Data Panel Experience feature"
 
 ### Tests for User Story 2
 
-- [X] T014 [P] [US2] Add geometry and title-boundary tests in `tests/unit/panelSetup.test.ts` for CSS-pixel movement, 200-pixel minimum dimensions, available-area limits, and the 200-character title limit.
-- [ ] T015 [P] [US2] Extend `tests/integration/accessibility.test.tsx` to cover the required options order, keyboard access to the menu and title editor, and keyboard operation of the available dialogs.
-- [ ] T016 [P] [US2] Add pointer interaction scenarios in `tests/e2e/activity.spec.ts` for the visible 3-CSS-pixel black border, dragging each side and corner when resizing is enabled, unchanged panel dimensions when the Data Area clips the panel, chart adaptation, and clipping when the viewport is smaller than the panel.
+- [x] T014 [P] [US2] Add geometry and title-boundary tests in `tests/unit/panelSetup.test.ts` for CSS-pixel movement, 200-pixel minimum dimensions, available-area limits, and the 200-character title limit.
+- [x] T015 [P] [US2] Extend `tests/integration/accessibility.test.tsx` to cover the required options order, keyboard access to the menu and title editor, and keyboard operation of the available dialogs.
+- [x] T016 [P] [US2] Add pointer interaction scenarios in `tests/e2e/activity.spec.ts` for the visible resize border (now a 2-CSS-pixel inset panel-colored border), dragging each side and corner when resizing is enabled, unchanged panel dimensions when the Data Area clips the panel, chart adaptation, and clipping when the viewport is smaller than the panel.
 
 ### Implementation for User Story 2
 
-- [ ] T017 [US2] Implement panel geometry helpers in `src/domain/panelSetup.ts` for dragging, side/corner resizing, 200-by-200 minimum dimensions, and clamping to the Data Area when it can contain the panel.
-- [ ] T018 [US2] Create the centered title region in `src/components/DataPanel/TitlePanel.tsx` and `src/styles/theme.css`, using the Options Panel's darker surface when read-only and white when editing; preserve the chart during editing, retain the first 200 characters, and display overflow with three dots without changing the saved value.
-- [ ] T019 [US2] Implement the keyboard-operable options menu in `src/components/DataPanel/OptionsPanel.tsx` and connect it through `src/components/DataPanel/DataPanel.tsx` with exactly the specified order: file picker, edit title, Save.
-- [ ] T020 [US2] Implement panel movement from the non-chart title surface in `src/components/DataPanel/DataPanel.tsx` and `src/styles/theme.css`; give title editing priority over dragging and clip out-of-bounds portions when the Data Area is smaller than the panel.
-- [ ] T021 [US2] Implement a continuous, solid black (`#000000`), 3-CSS-pixel resize border with side and corner targets in `src/components/DataPanel/DataPanel.tsx` and `src/styles/theme.css`; left/right drags change width, top/bottom drags change height, corner drags change both, all resizing respects minimum and available-area limits while the chart adapts, and resizing is disabled while the Data Area is smaller than the panel in either dimension.
+- [x] T017 [US2] Implement panel geometry helpers in `src/domain/panelSetup.ts` for dragging, side/corner resizing, 200-by-200 minimum dimensions, and clamping to the Data Area when it can contain the panel.
+- [x] T018 [US2] Create the centered title region in `src/components/DataPanel/TitlePanel.tsx` and `src/styles/theme.css`, using the Options Panel's surface when read-only and white when editing; preserve the chart during editing, retain the first 200 characters, and display overflow with three dots without changing the saved value.
+- [x] T019 [US2] Implement the keyboard-operable options menu in `src/components/DataPanel/OptionsPanel.tsx` and connect it through `src/components/DataPanel/DataPanel.tsx` with exactly the specified order: file picker, edit title, Save. Give the menu slightly rounded corners and compact options; highlight the focused option with a darker background contained within the row, including a visible focus treatment in forced-colors mode.
+- [x] T020 [US2] Implement panel movement from the non-chart title surface in `src/components/DataPanel/DataPanel.tsx` and `src/styles/theme.css`; give title editing priority over dragging and clip out-of-bounds portions when the Data Area is smaller than the panel.
+- [x] T021 [US2] Implement a continuous resize border with side and corner targets in `src/components/DataPanel/DataPanel.tsx` and `src/styles/theme.css` (the original 3-CSS-pixel black border was subsequently changed to a 2-CSS-pixel inset panel-colored border); left/right drags change width, top/bottom drags change height, corner drags change both, all resizing respects minimum and available-area limits while the chart adapts, and resizing is disabled while the Data Area is smaller than the panel in either dimension.
+- [x] T038 [US2] Refine the Data Panel visual layout in `src/components/DataPanel/DataPanel.tsx`, `src/components/DataPanel/TitlePanel.tsx`, `src/components/DataPanel/OptionsPanel.tsx`, `src/styles/theme.css`, and `specs/002-data-panel/spec.md`: use slightly rounded outer panel corners, matching very light gray Title and Options Panel surfaces (keeping the title white while editing), a 25-pixel Title Panel and 40-pixel Options Panel, and no outer margins or gaps so adjacent panels can sit flush. El botón Options debe tener únicamente un icono representativo de opciones, por ejemplo tres puntos, sin ningún título visible. El borde del botón no debe verse hasta que el ratón se sitúe sobre él.
 
 **Checkpoint**: The panel can be arranged and identified without saving, and its menu and title interactions meet the specified keyboard requirements.
 

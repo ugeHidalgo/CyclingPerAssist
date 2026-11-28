@@ -7,6 +7,7 @@ import type { SelectedActivity } from "../../src/domain/activity.ts";
 import { ActivityImportError } from "../../src/domain/importError.ts";
 import { parseFitActivity } from "../../src/adapters/fitActivity.ts";
 import { ActivityScreen } from "../../src/app/ActivityScreen.tsx";
+import "../../src/styles/theme.css";
 
 vi.mock("../../src/adapters/fitActivity.ts", () => ({
   parseFitActivity: vi.fn(),
@@ -66,6 +67,35 @@ afterEach(() => {
 });
 
 describe("activity loading screen", () => {
+  it("edits the panel title without interrupting the loaded chart", async () => {
+    const user = userEvent.setup();
+    const file = await loadActivityFile("valid-activity.fit");
+    vi.mocked(parseFitActivity).mockResolvedValue(createActivity(file.name));
+
+    render(<ActivityScreen />);
+    await user.upload(screen.getByLabelText("Activity file"), file);
+    const chart = await screen.findByRole("img", {
+      name: `Speed chart for ${file.name}`,
+    });
+
+    await user.click(screen.getByRole("button", { name: "Options" }));
+    await user.click(screen.getByRole("menuitem", { name: "Edit title" }));
+
+    const titleInput = screen.getByRole("textbox", {
+      name: "Data panel title",
+    });
+    expect(titleInput).toHaveFocus();
+    expect(getComputedStyle(titleInput.closest("header")!).backgroundColor).toBe(
+      "rgb(255, 255, 255)",
+    );
+    await user.clear(titleInput);
+    await user.type(titleInput, "a".repeat(220));
+    await user.tab();
+
+    expect(await screen.findByRole("heading", { level: 2, name: "a".repeat(200) })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: `Speed chart for ${file.name}` })).toBe(chart);
+  });
+
   it("starts blank with no selected file or chart", () => {
     render(<ActivityScreen />);
 
@@ -89,6 +119,7 @@ describe("activity loading screen", () => {
     await user.upload(picker, file);
 
     expect(screen.getByRole("status")).toHaveTextContent(/validat/i);
+    expect(screen.getByText(file.name, { exact: true })).toBeInTheDocument();
     expect(parseFitActivity).toHaveBeenCalledTimes(1);
     expect(parseFitActivity).toHaveBeenCalledWith(
       file.name,
@@ -96,10 +127,10 @@ describe("activity loading screen", () => {
     );
 
     result.resolve(createActivity(file.name));
-    expect(await screen.findByText(file.name)).toBeInTheDocument();
     expect(
-      screen.getByRole("img", { name: `Speed chart for ${file.name}` }),
+      await screen.findByRole("img", { name: `Speed chart for ${file.name}` }),
     ).toBeInTheDocument();
+    expect(screen.getByText(file.name, { exact: true })).toBeInTheDocument();
   });
 
   it("keeps activity data local and does not persist it", async () => {
@@ -113,7 +144,7 @@ describe("activity loading screen", () => {
 
     render(<ActivityScreen />);
     await user.upload(screen.getByLabelText("Activity file"), file);
-    expect(await screen.findByText(file.name)).toBeInTheDocument();
+    expect(await screen.findByRole("img", { name: `Speed chart for ${file.name}` })).toBeInTheDocument();
 
     expect(fetchMock).not.toHaveBeenCalled();
     expect(xhrSend).not.toHaveBeenCalled();
@@ -135,7 +166,7 @@ describe("activity loading screen", () => {
       screen.getByLabelText("Activity file"),
       previousFile,
     );
-    expect(await screen.findByText(previousFile.name)).toBeInTheDocument();
+    expect(await screen.findByRole("img", { name: `Speed chart for ${previousFile.name}` })).toBeInTheDocument();
 
     await user.upload(
       screen.getByLabelText("Activity file"),
@@ -146,8 +177,6 @@ describe("activity loading screen", () => {
       name: "Activity import failed",
     });
     expect(dialog).toHaveTextContent(/speed/i);
-    expect(screen.getByText(previousFile.name)).toBeInTheDocument();
-    expect(screen.queryByText(replacementFile.name)).not.toBeInTheDocument();
     expect(
       screen.getByRole("img", {
         name: `Speed chart for ${previousFile.name}`,
@@ -173,12 +202,11 @@ describe("activity loading screen", () => {
     render(<ActivityScreen />);
     await user.upload(screen.getByLabelText("Activity file"), file);
 
-    expect(
-      await screen.findByText("Omitted 1 record without timestamps."),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText("Speed is missing from 1 record; the chart shows a gap."),
-    ).toBeInTheDocument();
+    const warning = await screen.findByRole("button", { name: "Activity warnings" });
+    const tooltip = screen.getByRole("tooltip", { hidden: true });
+    expect(warning).toHaveAttribute("aria-describedby", tooltip.id);
+    expect(tooltip).toHaveTextContent("Omitted 1 record without timestamps.");
+    expect(tooltip).toHaveTextContent("Speed is missing from 1 record; the chart shows a gap.");
   });
 
   it("ignores an older result after a newer file is selected", async () => {
@@ -197,11 +225,11 @@ describe("activity loading screen", () => {
     await user.upload(picker, newerFile);
 
     newerResult.resolve(createActivity(newerFile.name));
-    expect(await screen.findByText(newerFile.name)).toBeInTheDocument();
+    expect(await screen.findByRole("img", { name: `Speed chart for ${newerFile.name}` })).toBeInTheDocument();
 
     olderResult.resolve(createActivity(olderFile.name));
-    expect(screen.queryByText(olderFile.name)).not.toBeInTheDocument();
-    expect(screen.getByText(newerFile.name)).toBeInTheDocument();
+    expect(screen.queryByRole("img", { name: `Speed chart for ${olderFile.name}` })).not.toBeInTheDocument();
+    expect(screen.getByRole("img", { name: `Speed chart for ${newerFile.name}` })).toBeInTheDocument();
   });
 
   it("discards the selected activity when the screen session ends", async () => {
@@ -211,12 +239,12 @@ describe("activity loading screen", () => {
 
     const { unmount } = render(<ActivityScreen />);
     await user.upload(screen.getByLabelText("Activity file"), file);
-    expect(await screen.findByText(file.name)).toBeInTheDocument();
+    expect(await screen.findByRole("img", { name: `Speed chart for ${file.name}` })).toBeInTheDocument();
 
     unmount();
     render(<ActivityScreen />);
 
-    expect(screen.queryByText(file.name)).not.toBeInTheDocument();
+    expect(screen.queryByRole("img", { name: `Speed chart for ${file.name}` })).not.toBeInTheDocument();
     expect(localStorage.length).toBe(0);
     expect(sessionStorage.length).toBe(0);
   });

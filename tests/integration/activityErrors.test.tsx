@@ -29,7 +29,7 @@ async function expectFileError(file: File, message: RegExp) {
   });
   expect(within(dialog).getByText(message)).toBeInTheDocument();
   expect(dialog).toHaveAttribute("aria-modal", "true");
-  expect(screen.queryByRole("heading", { level: 2, name: file.name })).not.toBeInTheDocument();
+  expect(screen.queryByRole("figure")).not.toBeInTheDocument();
 
   await user.click(within(dialog).getByRole("button", { name: "Dismiss" }));
   expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
@@ -103,7 +103,7 @@ describe("activity import errors", () => {
 
     await user.upload(screen.getByLabelText("Activity file"), valid);
     expect(
-      await screen.findByRole("heading", { level: 2, name: valid.name }),
+      await screen.findByRole("figure", { name: `Speed over elapsed time: ${valid.name}` }),
     ).toBeInTheDocument();
 
     await user.upload(screen.getByLabelText("Activity file"), gpx);
@@ -115,14 +115,8 @@ describe("activity import errors", () => {
       within(dialog).getByText(/only FIT files are supported.*choose a FIT file/i),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("heading", { level: 2, name: valid.name }),
+      screen.getByRole("figure", { name: `Speed over elapsed time: ${valid.name}` }),
     ).toBeInTheDocument();
-    expect(
-      screen.getByText("Speed over elapsed time"),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole("heading", { level: 2, name: gpx.name }),
-    ).not.toBeInTheDocument();
 
     await user.keyboard("{Tab}");
     expect(
@@ -132,7 +126,7 @@ describe("activity import errors", () => {
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     expect(screen.getByLabelText("Activity file")).toHaveFocus();
     expect(
-      screen.getByText("Speed over elapsed time"),
+      screen.getByRole("figure", { name: `Speed over elapsed time: ${valid.name}` }),
     ).toBeInTheDocument();
   });
 });

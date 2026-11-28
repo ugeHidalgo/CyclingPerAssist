@@ -71,6 +71,31 @@ export function clampPanelPosition(
   };
 }
 
+export function dragPanel(
+  setup: PanelSetup,
+  deltaXPx: number,
+  deltaYPx: number,
+  dataArea: DataAreaSize,
+): PanelSetup {
+  if (
+    dataArea.widthPx < setup.widthPx ||
+    dataArea.heightPx < setup.heightPx
+  ) {
+    return { ...setup, xPx: 0, yPx: 0 };
+  }
+
+  return clampPanelPosition(
+    {
+      ...setup,
+      xPx: setup.xPx + deltaXPx,
+      yPx: setup.yPx + deltaYPx,
+    },
+    dataArea,
+  );
+}
+
+export const movePanel = dragPanel;
+
 export function resizePanel(
   setup: PanelSetup,
   direction: PanelResizeDirection,

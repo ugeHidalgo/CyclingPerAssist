@@ -58,7 +58,7 @@ test("keeps activity data out of network requests, persistent storage, and logs"
   const filename = "private-activity-marker.fit";
   const fixtureBytes = await fixture("recorded-zero.fit");
   await selectFile(page, filename, fixtureBytes);
-  await expect(page.getByRole("heading", { level: 2, name: filename })).toBeVisible();
+  await expect(page.getByRole("figure", { name: `Speed over elapsed time: ${filename}` })).toBeVisible();
   await expect(page.locator("figure.speed-chart svg")).toBeVisible();
 
   expect(requests.every(({ method }) => method === "GET" || method === "HEAD")).toBe(
@@ -95,7 +95,7 @@ test("keeps activity data out of network requests, persistent storage, and logs"
   await page.reload();
   await expect(page.getByText("No file selected")).toBeVisible();
   await expect(
-    page.getByRole("heading", { level: 2, name: filename }),
+    page.getByRole("figure", { name: `Speed over elapsed time: ${filename}` }),
   ).toHaveCount(0);
   await expect(page.locator("figure.speed-chart")).toHaveCount(0);
 });
@@ -134,7 +134,7 @@ test("reports recoverable read failures without losing a prior activity", async 
     await fixture("valid-activity.fit"),
   );
   await expect(
-    page.getByRole("heading", { level: 2, name: "previous-activity.fit" }),
+    page.getByRole("figure", { name: "Speed over elapsed time: previous-activity.fit" }),
   ).toBeVisible();
 
   await selectFile(
@@ -146,8 +146,8 @@ test("reports recoverable read failures without losing a prior activity", async 
     "The selected file could not be read. Please try again.",
   );
   await expect(
-    page.getByRole("heading", { level: 2, name: "previous-activity.fit" }),
-  ).toBeVisible();
+    page.locator("figure.speed-chart"),
+  ).toHaveAttribute("aria-label", "Speed over elapsed time: previous-activity.fit");
   await expect(page.locator("figure.speed-chart svg")).toBeVisible();
   await dismissImportError(page);
 });

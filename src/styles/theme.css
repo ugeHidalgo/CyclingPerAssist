@@ -79,19 +79,32 @@ input {
 .data-panel {
   position: absolute;
   display: grid;
-  grid-template-rows: 50px minmax(0, 1fr) 50px;
+  grid-template-rows: 25px minmax(0, 1fr) 40px;
+  gap: 0;
+  margin: 0;
   overflow: hidden;
-  border: 3px solid #000000;
+  border: 2px solid;
+  border-color: #b8b8b8 #d7d7d7 #d7d7d7 #b8b8b8;
+  border-radius: var(--radius-control);
   background: var(--color-surface);
 }
 
 .data-panel__title {
   display: grid;
   place-items: center;
-  height: 50px;
+  height: 25px;
   overflow: hidden;
-  color: #ffffff;
-  background: #4f4f4f;
+  color: var(--color-text);
+  background: var(--color-background);
+}
+
+.data-panel__title--editing {
+  color: #1f2937;
+  background: #ffffff;
+}
+
+.data-panel__title:not(.data-panel__title--editing) {
+  user-select: none;
 }
 
 .data-panel__title-text {
@@ -104,7 +117,25 @@ input {
   white-space: nowrap;
 }
 
+.data-panel__title-input {
+  width: calc(100% - var(--space-4));
+  height: 23px;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: #ffffff;
+  color: #1f2937;
+  text-align: center;
+  font: inherit;
+}
+
+.data-panel__title-input:focus {
+  outline-offset: -2px;
+}
+
 .data-panel__chart {
+  display: flex;
+  flex-direction: column;
   min-width: 0;
   min-height: 0;
   overflow: auto;
@@ -112,13 +143,15 @@ input {
 }
 
 .options-panel {
+  position: relative;
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  height: 50px;
-  padding: 0 var(--space-2);
-  background: #4f4f4f;
-  color: #ffffff;
+  min-width: 0;
+  height: 40px;
+  padding: 0 var(--space-2) 0 4px;
+  background: var(--color-background);
+  color: var(--color-text);
 }
 
 .options-panel__controls {
@@ -127,12 +160,28 @@ input {
 }
 
 .options-panel__button {
-  min-height: 2.25rem;
-  border: 1px solid #ffffff;
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: 1px solid transparent;
   border-radius: var(--radius-control);
-  color: #ffffff;
-  background: #4f4f4f;
+  color: inherit;
+  background: transparent;
   cursor: pointer;
+}
+
+.options-panel__button:hover {
+  border-color: #4f4f4f;
+}
+
+.options-panel__button:focus {
+  outline-offset: -2px;
+}
+
+.options-panel__button:focus:not(:focus-visible) {
+  outline: none;
 }
 
 .options-panel__menu {
@@ -142,7 +191,9 @@ input {
   left: 0;
   display: grid;
   width: 13rem;
+  overflow: hidden;
   border: 1px solid #000000;
+  border-radius: var(--radius-control);
   background: #ffffff;
   color: var(--color-text);
   box-shadow: var(--shadow-surface);
@@ -151,9 +202,9 @@ input {
 .options-panel__menu-item {
   display: block;
   width: 100%;
-  min-height: 2.75rem;
+  min-height: 2.3125rem;
   margin: 0;
-  padding: 0.65rem 0.75rem;
+  padding: 0.43125rem 0.75rem;
   border: 0;
   border-bottom: 1px solid var(--color-border-subtle);
   background: #ffffff;
@@ -162,7 +213,20 @@ input {
   cursor: pointer;
 }
 
+.options-panel__menu-item:focus {
+  outline: none;
+  background: #d7d7d7;
+}
+
+@media (forced-colors: active) {
+  .options-panel__menu-item:focus {
+    background: Highlight;
+    color: HighlightText;
+  }
+}
+
 .options-panel .activity-picker {
+  position: absolute;
   display: block;
   padding: 0;
   border: 0;
@@ -194,15 +258,54 @@ input {
   white-space: nowrap;
 }
 
-.options-panel__change-trap {
-  display: none;
+.options-panel__announcement {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
-.activity-name {
-  margin: var(--space-4) 0 0;
-  font-size: 1.25rem;
-  font-weight: 600;
-  overflow-wrap: anywhere;
+.options-panel__warning {
+  flex: none;
+}
+
+.options-panel__warning-button {
+  color: #805500;
+  cursor: help;
+}
+
+.options-panel__tooltip {
+  position: absolute;
+  z-index: 30;
+  bottom: calc(100% + 0.25rem);
+  left: 0;
+  display: grid;
+  gap: var(--space-1);
+  width: min(20rem, 100%);
+  padding: var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  color: var(--color-text);
+  box-shadow: var(--shadow-surface);
+  font-size: 0.875rem;
+  line-height: 1.25;
+  visibility: hidden;
+}
+
+.options-panel__tooltip p {
+  margin: 0;
+}
+
+.options-panel__warning-button:hover + .options-panel__tooltip,
+.options-panel__warning-button:focus-visible + .options-panel__tooltip {
+  visibility: visible;
+}
+
+.options-panel__change-trap {
+  display: none;
 }
 
 .activity-picker {
@@ -249,8 +352,7 @@ input {
   font-size: var(--font-size-small);
 }
 
-.activity-loading,
-.activity-warning {
+.activity-loading {
   margin: var(--space-3) 0;
   padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-control);
@@ -259,12 +361,6 @@ input {
 .activity-loading {
   border: 1px solid var(--color-border);
   background-color: var(--color-surface);
-}
-
-.activity-warning {
-  border-left: 4px solid var(--color-accent);
-  color: var(--color-text);
-  background-color: var(--color-info-surface);
 }
 
 .import-error-backdrop {
@@ -320,26 +416,22 @@ input {
 }
 
 .speed-chart {
-  height: 100%;
+  display: flex;
+  flex: 1 0 12rem;
+  flex-direction: column;
   min-height: 0;
   margin: 0;
-  padding: var(--space-3);
+  padding: var(--space-1);
   border: 0;
   border-radius: 0;
   background-color: var(--color-surface);
   box-shadow: none;
 }
 
-.speed-chart__title {
-  margin-bottom: var(--space-2);
-  font-size: 1.1rem;
-  font-weight: 600;
-}
-
 .speed-chart__plot {
   width: 100%;
-  height: calc(100% - 2.5rem);
-  min-height: 12rem;
+  flex: 1;
+  min-height: 1px;
 }
 
 .speed-chart .recharts-text {

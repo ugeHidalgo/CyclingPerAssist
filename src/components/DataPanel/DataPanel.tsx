@@ -1,11 +1,23 @@
-import type { ReactNode } from "react";
-import type { PanelSetup } from "../../domain/panelSetup.ts";
+import { useRef, type PointerEvent, type ReactNode, type RefObject } from "react";
+import {
+  dragPanel,
+  resizePanel,
+  type PanelResizeDirection,
+  type PanelSetup,
+} from "../../domain/panelSetup.ts";
 import { OptionsPanel } from "./OptionsPanel.tsx";
+import { TitlePanel } from "./TitlePanel.tsx";
 
 interface DataPanelProps {
   setup: PanelSetup;
+  dataAreaRef: RefObject<HTMLDivElement | null>;
+  onGeometryChange: (setup: PanelSetup) => void;
   selectedFileName: string | null;
-  title: ReactNode;
+  warnings: string[];
+  title: string;
+  titleEditing: boolean;
+  onTitleChange: (title: string) => void;
+  onTitleFinishEditing: () => void;
   chart: ReactNode;
   onFileSelected: (file: File) => void;
   onEditTitle: () => void;
@@ -14,17 +26,117 @@ interface DataPanelProps {
 
 export function DataPanel({
   setup,
+  dataAreaRef,
+  onGeometryChange,
   selectedFileName,
+  warnings,
   title,
+  titleEditing,
+  onTitleChange,
+  onTitleFinishEditing,
   chart,
   onFileSelected,
   onEditTitle,
   onSave,
 }: DataPanelProps) {
+  const interaction = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    setup: PanelSetup;
+    direction: PanelResizeDirection | "move";
+  } | null>(null);
+
+  function resizeDirection(event: PointerEvent<HTMLElement>): PanelResizeDirection | null {
+    const bounds = event.currentTarget.getBoundingClientRect();
+    if (bounds.width <= 0 || bounds.height <= 0) return null;
+    const left = event.clientX - bounds.left <= 3;
+    const right = bounds.right - event.clientX <= 3;
+    const top = event.clientY - bounds.top <= 3;
+    const bottom = bounds.bottom - event.clientY <= 3;
+    if (top && left) return "top-left";
+    if (top && right) return "top-right";
+    if (bottom && left) return "bottom-left";
+    if (bottom && right) return "bottom-right";
+    if (left) return "left";
+    if (right) return "right";
+    if (top) return "top";
+    if (bottom) return "bottom";
+    return null;
+  }
+
+  function handlePointerDown(event: PointerEvent<HTMLElement>) {
+    if (!event.isPrimary || event.button !== 0 || !dataAreaRef.current) return;
+    const direction = resizeDirection(event);
+    const target = event.target;
+    const isTitle = target instanceof Element && target.closest(".data-panel__title");
+    if (!direction && (!isTitle || titleEditing)) return;
+
+    event.preventDefault();
+    interaction.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      setup,
+      direction: direction ?? "move",
+    };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }
+
+  function handlePointerMove(event: PointerEvent<HTMLElement>) {
+    const active = interaction.current;
+    if (!active || active.pointerId !== event.pointerId) {
+      const direction = resizeDirection(event);
+      const cursors: Record<PanelResizeDirection, string> = {
+        left: "ew-resize", right: "ew-resize",
+        top: "ns-resize", bottom: "ns-resize",
+        "top-left": "nwse-resize", "bottom-right": "nwse-resize",
+        "top-right": "nesw-resize", "bottom-left": "nesw-resize",
+      };
+      const target = event.target;
+      const isTitle = target instanceof Element && target.closest(".data-panel__title");
+      event.currentTarget.style.cursor = direction
+        ? cursors[direction]
+        : isTitle && !titleEditing ? "grab" : "";
+      return;
+    }
+
+    const bounds = dataAreaRef.current?.getBoundingClientRect();
+    if (!bounds) return;
+    const area = { widthPx: bounds.width, heightPx: bounds.height };
+    const dx = event.clientX - active.startX;
+    const dy = event.clientY - active.startY;
+    onGeometryChange(
+      active.direction === "move"
+        ? dragPanel(active.setup, dx, dy, area)
+        : resizePanel(active.setup, active.direction, dx, dy, area),
+    );
+  }
+
   return (
     <section
       className="data-panel"
       aria-label="Data Panel"
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={(event) => {
+        if (interaction.current?.pointerId === event.pointerId) {
+          interaction.current = null;
+        }
+      }}
+      onPointerCancel={(event) => {
+        if (interaction.current?.pointerId === event.pointerId) {
+          interaction.current = null;
+        }
+      }}
+      onLostPointerCapture={(event) => {
+        if (interaction.current?.pointerId === event.pointerId) {
+          interaction.current = null;
+        }
+      }}
+      onPointerLeave={(event) => {
+        if (!interaction.current) event.currentTarget.style.cursor = "";
+      }}
       style={{
         left: setup.xPx,
         top: setup.yPx,
@@ -32,10 +144,16 @@ export function DataPanel({
         height: setup.heightPx,
       }}
     >
-      <header className="data-panel__title">{title}</header>
+      <TitlePanel
+        title={title}
+        editing={titleEditing}
+        onChange={onTitleChange}
+        onFinishEditing={onTitleFinishEditing}
+      />
       <div className="data-panel__chart">{chart}</div>
       <OptionsPanel
         selectedFileName={selectedFileName}
+        warnings={warnings}
         onFileSelected={onFileSelected}
         onEditTitle={onEditTitle}
         onSave={onSave}

@@ -155,9 +155,12 @@ database. On shutdown it stops Kestrel and PostgreSQL gracefully. Publish only t
 
 - Keep the existing FIT parser, activity domain model, and import error behavior as regression
   boundaries. Add focused panel and file-handle-store tests before changing import state.
-- Test title limits, geometry clamping/clipping, the 3-CSS-pixel black border and side/corner resize targets, including disabled resizing while the panel is clipped,
+- Test title limits, geometry clamping/clipping, the 2-CSS-pixel inset panel-colored border and side/corner resize targets, including disabled resizing while the panel is clipped,
   chart resizing, menu order, keyboard flows, dirty-state comparison, cancelled/failed saves,
   unavailable sources, and prior-chart retention with Vitest and Testing Library.
+- Verify the options menu's rounded corners, compact option sizing, and darker focused-option
+  background in Chromium. Check keyboard navigation and focus restoration, text contrast, and
+  visible focus in forced-colors mode without an outline extending beyond the menu.
 - Exercise the API and EF migrations against real PostgreSQL 16, including an empty database,
   first-save creation, update, validation errors, database failure, and concurrent upserts.
 - Extend the current Playwright privacy tests: permit same-origin setup `GET`/`PUT` containing

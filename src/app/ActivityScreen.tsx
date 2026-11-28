@@ -10,7 +10,9 @@ import {
   transitionImportState,
 } from "../domain/importState.ts";
 import {
+  clampPanelPosition,
   createDefaultPanelSetup,
+  normalizePanelTitle,
   type PanelSetup,
   type PanelSourceState,
 } from "../domain/panelSetup.ts";
@@ -40,6 +42,7 @@ export function ActivityScreen() {
   );
   const requestId = useRef(0);
   const dataAreaRef = useRef<HTMLDivElement>(null);
+  const initializedPanel = useRef(false);
   const [panelSetup, setPanelSetup] = useState<PanelSetup>(() =>
     createDefaultPanelSetup({ widthPx: 800, heightPx: 600 }),
   );
@@ -49,6 +52,8 @@ export function ActivityScreen() {
   const [dismissedErrorRequestId, setDismissedErrorRequestId] = useState<
     number | null
   >(null);
+  const [titleEditing, setTitleEditing] = useState(false);
+  const [titleDraft, setTitleDraft] = useState("");
 
   useEffect(() => {
     const dataArea = dataAreaRef.current;
@@ -59,14 +64,18 @@ export function ActivityScreen() {
     const updateDefaultSetup = () => {
       const bounds = dataArea.getBoundingClientRect();
       if (bounds.width > 0 && bounds.height > 0) {
-        setPanelSetup((current) =>
-          current.source.handleId === null && current.source.fileName === null
-            ? createDefaultPanelSetup({
-                widthPx: bounds.width,
-                heightPx: bounds.height,
-              })
-            : current,
-        );
+        const area = { widthPx: bounds.width, heightPx: bounds.height };
+        if (!initializedPanel.current) {
+          initializedPanel.current = true;
+          setPanelSetup((current) => ({
+            ...current,
+            ...createDefaultPanelSetup(area),
+            title: current.title,
+            source: current.source,
+          }));
+        } else {
+          setPanelSetup((current) => clampPanelPosition(current, area));
+        }
       }
     };
 
@@ -157,6 +166,19 @@ export function ActivityScreen() {
     state.requestId !== dismissedErrorRequestId;
   const selectedFileName =
     panelSource.status === "none" ? null : panelSource.fileName;
+  function handleEditTitle() {
+    setTitleDraft(panelSetup.title);
+    setTitleEditing(true);
+  }
+  function handleTitleFinishEditing() {
+    const normalizedTitle = normalizePanelTitle(titleDraft);
+    setPanelSetup((current) => ({
+      ...current,
+      title: normalizedTitle,
+    }));
+    setTitleDraft(normalizedTitle);
+    setTitleEditing(false);
+  }
 
   return (
     <main className="activity-screen">
@@ -165,12 +187,22 @@ export function ActivityScreen() {
         <div className="data-area" ref={dataAreaRef}>
           <DataPanel
             setup={panelSetup}
-            selectedFileName={selectedFileName}
-            title={
-              panelSetup.title ? (
-                <h2 className="data-panel__title-text">{panelSetup.title}</h2>
-              ) : null
+            dataAreaRef={dataAreaRef}
+            onGeometryChange={(geometry) =>
+              setPanelSetup((current) => ({
+                ...current,
+                xPx: geometry.xPx,
+                yPx: geometry.yPx,
+                widthPx: geometry.widthPx,
+                heightPx: geometry.heightPx,
+              }))
             }
+            selectedFileName={selectedFileName}
+            warnings={activity?.warnings.map(describeWarning) ?? []}
+            title={titleEditing ? titleDraft : panelSetup.title}
+            titleEditing={titleEditing}
+            onTitleChange={setTitleDraft}
+            onTitleFinishEditing={handleTitleFinishEditing}
             chart={
               <>
                 {state.status === "loading" && (
@@ -178,25 +210,11 @@ export function ActivityScreen() {
                     Validating activity file...
                   </p>
                 )}
-                {activity && (
-                  <>
-                    <h2 className="activity-name">{activity.fileName}</h2>
-                    <SpeedChart activity={activity} />
-                    {activity.warnings.map((warning) => (
-                      <p
-                        className="activity-warning"
-                        role="status"
-                        key={warning.type}
-                      >
-                        {describeWarning(warning)}
-                      </p>
-                    ))}
-                  </>
-                )}
+                {activity && <SpeedChart activity={activity} />}
               </>
             }
             onFileSelected={handleFileSelected}
-            onEditTitle={() => undefined}
+            onEditTitle={handleEditTitle}
             onSave={() => undefined}
           />
         </div>
