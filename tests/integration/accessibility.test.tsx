@@ -76,6 +76,44 @@ describe("activity screen accessibility", () => {
     expect(await screen.findByRole("textbox", { name: "Data panel title" })).toHaveFocus();
   });
 
+  it("supports menu arrow, Home, End, Escape, and Space keyboard operation", async () => {
+    const user = userEvent.setup();
+    render(<ActivityScreen />);
+
+    const options = screen.getByRole("button", { name: "Options" });
+    options.focus();
+    await user.keyboard(" ");
+
+    expect(screen.getAllByRole("menuitem")[0]).toHaveFocus();
+    await user.keyboard("{End}");
+    expect(screen.getAllByRole("menuitem")[2]).toHaveFocus();
+    await user.keyboard("{Home}");
+    expect(screen.getAllByRole("menuitem")[0]).toHaveFocus();
+    await user.keyboard("{ArrowDown}");
+    expect(screen.getAllByRole("menuitem")[1]).toHaveFocus();
+    await user.keyboard("{Escape}");
+
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    expect(options).toHaveFocus();
+  });
+
+  it("highlights only the focused menu option without an outside outline", async () => {
+    const user = userEvent.setup();
+    render(<ActivityScreen />);
+
+    screen.getByRole("button", { name: "Options" }).focus();
+    await user.keyboard("{Enter}");
+    const [first, second] = screen.getAllByRole("menuitem");
+    const focusedStyle = getComputedStyle(first);
+    expect(first).toHaveFocus();
+    expect(focusedStyle.backgroundColor).not.toBe(
+      getComputedStyle(second).backgroundColor,
+    );
+    expect(focusedStyle.outline).toBe("none");
+    expect(contrastRatio(focusedStyle.color, focusedStyle.backgroundColor))
+      .toBeGreaterThanOrEqual(4.5);
+  });
+
   it("opens and confirms the Save dialog with the keyboard", async () => {
     const user = userEvent.setup();
     render(<ActivityScreen />);

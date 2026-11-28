@@ -47,6 +47,8 @@ As a cyclist, I want to move and resize the Data Panel and give it a title so th
 7. **Given** the user enters more than 200 characters for a title, **When** editing ends, **Then** the title value contains no more than the first 200 characters.
 8. **Given** a title contains more text than fits the title area, **When** it is displayed, **Then** it is truncated with three dots while the saved title value remains unchanged.
 9. **Given** the user operates the application by keyboard, **When** they use the options menu, file picker, title editor, and confirmation dialogs, **Then** each can be operated without a mouse; moving and resizing the panel may require a mouse.
+10. **Given** the options menu is open, **When** the user navigates its options by keyboard, **Then** the focused option has a darker background contained within that option, without an outline extending outside the menu.
+11. **Given** the options menu is open, **When** the user views it, **Then** its corners are slightly rounded and its options have a compact vertical layout.
 
 ---
 
@@ -94,8 +96,8 @@ As a cyclist, I want to save my Data Panel setup and restore it in a later sessi
 - **FR-003**: The Data Panel MUST contain a 50-pixel-high Title Panel at the top, a chart area in the remaining center area, and a 50-pixel-high Options Panel at the bottom.
 - **FR-004**: The title MUST be centered and MUST contain no more than 200 characters; if the user enters more than 200 characters, only the first 200 characters MUST be retained. The displayed title MUST be truncated with three dots when it does not fit the available display width, without altering the retained title value.
 - **FR-005**: The title MUST be read-only by default and use the Options Panel's darker surface color. When title editing is enabled, the title area MUST have a white background.
-- **FR-006**: The Options Panel MUST contain one options button and display the selected activity filename immediately to its right.
-- **FR-007**: Selecting the options button MUST open a menu with exactly these options in order: open the file picker, edit the panel title, and Save.
+- **FR-006**: The Options Panel MUST contain one options button and display the selected activity filename immediately to its right. The button MUST show only an options icon (such as three dots), without visible title text, while retaining an accessible name. Its border MUST be hidden until the pointer is over the button; keyboard focus MUST remain visible.
+- **FR-007**: Selecting the options button MUST open a menu with exactly these options in order: open the file picker, edit the panel title, and Save. The menu MUST have slightly rounded corners and compact options, with a minimum option height of 2.3125 rem and 0.43125 rem vertical padding. The focused option MUST use a darker background contained within its boundaries rather than an outline extending outside the menu. The focus indicator and text MUST remain visible in forced-colors mode.
 - **FR-008**: The file picker MUST allow selection from any user-accessible folder. Where the browser supports persistent local file references, the application MUST associate the selected file with an opaque local reference and filename in the current panel setup. The application MUST NOT expose or persist an absolute filesystem path, and MUST NOT move or copy the source file. In browsers without persistent local file references, the selected file remains usable for the current session but cannot be guaranteed to reopen after restart.
 - **FR-009**: The chart MUST occupy the space remaining between the Title Panel and Options Panel and MUST adapt when the Data Panel is resized.
 - **FR-010**: The user MUST be able to move the Data Panel by dragging it. The panel MUST remain within the Data Area while the Data Area can contain it; if the Data Area becomes smaller than the panel, the out-of-bounds portion MUST be clipped.
@@ -113,7 +115,7 @@ As a cyclist, I want to save my Data Panel setup and restore it in a later sessi
 - **FR-022**: When the user attempts to close the application with unsaved panel changes, the system MUST ask whether to exit without saving. Confirming MUST discard the changes and close the application; cancelling MUST keep the application open and its current panel state.
 - **FR-023**: If a confirmed setup save fails, the system MUST keep the current panel values in the active session, keep them marked as unsaved, show a clear error, allow the user to retry, and leave the previously saved setup unchanged.
 - **FR-024**: When multiple sessions save the same user's setup, the most recently confirmed successful save MUST replace the previously saved setup; the system MUST NOT block it with a conflict or locking prompt.
-- **FR-025**: The options menu, file picker, title editor, and Save and close confirmation dialogs MUST be operable by keyboard. Moving and resizing the Data Panel MAY require a mouse.
+- **FR-025**: The options menu, file picker, title editor, and Save and close confirmation dialogs MUST be operable by keyboard. The menu MUST support arrow-key navigation, Home and End, activation with Enter or Space, and Escape to close and restore focus to the options button. Moving and resizing the Data Panel MAY require a mouse.
 
 ### Key Entities *(include if feature involves data)*
 

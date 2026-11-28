@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { ActivityPicker } from "../ActivityPicker.tsx";
 
 interface OptionsPanelProps {
@@ -16,7 +16,50 @@ export function OptionsPanel({
 }: OptionsPanelProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [immediateFileName, setImmediateFileName] = useState<string | null>(null);
+  const [openDirection, setOpenDirection] = useState<"first" | "last">("first");
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const menuItemRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const displayedFileName = immediateFileName ?? selectedFileName;
+
+  useEffect(() => {
+    if (menuOpen) {
+      const items = menuItemRefs.current.filter(
+        (item): item is HTMLButtonElement => item !== null,
+      );
+      (openDirection === "last" ? items.at(-1) : items[0])?.focus();
+    }
+  }, [menuOpen, openDirection]);
+
+  function closeMenuAndRestoreFocus() {
+    setMenuOpen(false);
+    menuButtonRef.current?.focus();
+  }
+
+  function handleMenuKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    const items = menuItemRefs.current.filter(
+      (item): item is HTMLButtonElement => item !== null,
+    );
+    const currentIndex = items.findIndex(
+      (item) => item === document.activeElement,
+    );
+
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      items[(currentIndex + 1) % items.length]?.focus();
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      items[(currentIndex - 1 + items.length) % items.length]?.focus();
+    } else if (event.key === "Home") {
+      event.preventDefault();
+      items[0]?.focus();
+    } else if (event.key === "End") {
+      event.preventDefault();
+      items.at(-1)?.focus();
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      closeMenuAndRestoreFocus();
+    }
+  }
 
   return (
     <section className="options-panel" aria-label="Panel options">
@@ -30,17 +73,32 @@ export function OptionsPanel({
       />
       <div className="options-panel__controls">
         <button
+          ref={menuButtonRef}
           type="button"
           className="options-panel__button"
           aria-expanded={menuOpen}
           aria-haspopup="menu"
           onClick={() => setMenuOpen((open) => !open)}
+          onKeyDown={(event) => {
+            if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+              event.preventDefault();
+              setOpenDirection(event.key === "ArrowUp" ? "last" : "first");
+              setMenuOpen(true);
+            }
+          }}
         >
           Options
         </button>
         {menuOpen && (
-          <div className="options-panel__menu" role="menu">
+          <div
+            className="options-panel__menu"
+            role="menu"
+            onKeyDown={handleMenuKeyDown}
+          >
             <button
+              ref={(element) => {
+                menuItemRefs.current[0] = element;
+              }}
               type="button"
               role="menuitem"
               className="options-panel__menu-item"
@@ -52,6 +110,9 @@ export function OptionsPanel({
               Open file picker
             </button>
             <button
+              ref={(element) => {
+                menuItemRefs.current[1] = element;
+              }}
               type="button"
               role="menuitem"
               className="options-panel__menu-item"
@@ -63,6 +124,9 @@ export function OptionsPanel({
               Edit title
             </button>
             <button
+              ref={(element) => {
+                menuItemRefs.current[2] = element;
+              }}
               type="button"
               role="menuitem"
               className="options-panel__menu-item"

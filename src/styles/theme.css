@@ -159,7 +159,9 @@ input {
   left: 0;
   display: grid;
   width: 13rem;
+  overflow: hidden;
   border: 1px solid #000000;
+  border-radius: var(--radius-control);
   background: #ffffff;
   color: var(--color-text);
   box-shadow: var(--shadow-surface);
@@ -168,15 +170,27 @@ input {
 .options-panel__menu-item {
   display: block;
   width: 100%;
-  min-height: 2.75rem;
+  min-height: 2.3125rem;
   margin: 0;
-  padding: 0.65rem 0.75rem;
+  padding: 0.43125rem 0.75rem;
   border: 0;
   border-bottom: 1px solid var(--color-border-subtle);
   background: #ffffff;
   color: var(--color-text);
   text-align: left;
   cursor: pointer;
+}
+
+.options-panel__menu-item:focus {
+  outline: none;
+  background: #d7d7d7;
+}
+
+@media (forced-colors: active) {
+  .options-panel__menu-item:focus {
+    background: Highlight;
+    color: HighlightText;
+  }
 }
 
 .options-panel .activity-picker {
