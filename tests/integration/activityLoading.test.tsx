@@ -7,6 +7,7 @@ import type { SelectedActivity } from "../../src/domain/activity.ts";
 import { ActivityImportError } from "../../src/domain/importError.ts";
 import { parseFitActivity } from "../../src/adapters/fitActivity.ts";
 import { ActivityScreen } from "../../src/app/ActivityScreen.tsx";
+import "../../src/styles/theme.css";
 
 vi.mock("../../src/adapters/fitActivity.ts", () => ({
   parseFitActivity: vi.fn(),
@@ -66,6 +67,35 @@ afterEach(() => {
 });
 
 describe("activity loading screen", () => {
+  it("edits the panel title without interrupting the loaded chart", async () => {
+    const user = userEvent.setup();
+    const file = await loadActivityFile("valid-activity.fit");
+    vi.mocked(parseFitActivity).mockResolvedValue(createActivity(file.name));
+
+    render(<ActivityScreen />);
+    await user.upload(screen.getByLabelText("Activity file"), file);
+    const chart = await screen.findByRole("img", {
+      name: `Speed chart for ${file.name}`,
+    });
+
+    await user.click(screen.getByRole("button", { name: "Options" }));
+    await user.click(screen.getByRole("menuitem", { name: "Edit title" }));
+
+    const titleInput = screen.getByRole("textbox", {
+      name: "Data panel title",
+    });
+    expect(titleInput).toHaveFocus();
+    expect(getComputedStyle(titleInput.closest("header")!).backgroundColor).toBe(
+      "rgb(255, 255, 255)",
+    );
+    await user.clear(titleInput);
+    await user.type(titleInput, "a".repeat(220));
+    await user.tab();
+
+    expect(await screen.findByRole("heading", { level: 2, name: "a".repeat(200) })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: `Speed chart for ${file.name}` })).toBe(chart);
+  });
+
   it("starts blank with no selected file or chart", () => {
     render(<ActivityScreen />);
 

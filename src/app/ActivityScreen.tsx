@@ -11,6 +11,7 @@ import {
 } from "../domain/importState.ts";
 import {
   createDefaultPanelSetup,
+  normalizePanelTitle,
   type PanelSetup,
   type PanelSourceState,
 } from "../domain/panelSetup.ts";
@@ -49,6 +50,8 @@ export function ActivityScreen() {
   const [dismissedErrorRequestId, setDismissedErrorRequestId] = useState<
     number | null
   >(null);
+  const [titleEditing, setTitleEditing] = useState(false);
+  const [titleDraft, setTitleDraft] = useState("");
 
   useEffect(() => {
     const dataArea = dataAreaRef.current;
@@ -157,6 +160,19 @@ export function ActivityScreen() {
     state.requestId !== dismissedErrorRequestId;
   const selectedFileName =
     panelSource.status === "none" ? null : panelSource.fileName;
+  function handleEditTitle() {
+    setTitleDraft(panelSetup.title);
+    setTitleEditing(true);
+  }
+  function handleTitleFinishEditing() {
+    const normalizedTitle = normalizePanelTitle(titleDraft);
+    setPanelSetup((current) => ({
+      ...current,
+      title: normalizedTitle,
+    }));
+    setTitleDraft(normalizedTitle);
+    setTitleEditing(false);
+  }
 
   return (
     <main className="activity-screen">
@@ -166,11 +182,10 @@ export function ActivityScreen() {
           <DataPanel
             setup={panelSetup}
             selectedFileName={selectedFileName}
-            title={
-              panelSetup.title ? (
-                <h2 className="data-panel__title-text">{panelSetup.title}</h2>
-              ) : null
-            }
+            title={titleEditing ? titleDraft : panelSetup.title}
+            titleEditing={titleEditing}
+            onTitleChange={setTitleDraft}
+            onTitleFinishEditing={handleTitleFinishEditing}
             chart={
               <>
                 {state.status === "loading" && (
@@ -196,7 +211,7 @@ export function ActivityScreen() {
               </>
             }
             onFileSelected={handleFileSelected}
-            onEditTitle={() => undefined}
+            onEditTitle={handleEditTitle}
             onSave={() => undefined}
           />
         </div>

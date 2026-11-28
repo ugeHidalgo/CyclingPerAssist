@@ -1,11 +1,15 @@
 import type { ReactNode } from "react";
 import type { PanelSetup } from "../../domain/panelSetup.ts";
 import { OptionsPanel } from "./OptionsPanel.tsx";
+import { TitlePanel } from "./TitlePanel.tsx";
 
 interface DataPanelProps {
   setup: PanelSetup;
   selectedFileName: string | null;
-  title: ReactNode;
+  title: string;
+  titleEditing: boolean;
+  onTitleChange: (title: string) => void;
+  onTitleFinishEditing: () => void;
   chart: ReactNode;
   onFileSelected: (file: File) => void;
   onEditTitle: () => void;
@@ -16,6 +20,9 @@ export function DataPanel({
   setup,
   selectedFileName,
   title,
+  titleEditing,
+  onTitleChange,
+  onTitleFinishEditing,
   chart,
   onFileSelected,
   onEditTitle,
@@ -32,7 +39,12 @@ export function DataPanel({
         height: setup.heightPx,
       }}
     >
-      <header className="data-panel__title">{title}</header>
+      <TitlePanel
+        title={title}
+        editing={titleEditing}
+        onChange={onTitleChange}
+        onFinishEditing={onTitleFinishEditing}
+      />
       <div className="data-panel__chart">{chart}</div>
       <OptionsPanel
         selectedFileName={selectedFileName}

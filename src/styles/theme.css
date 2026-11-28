@@ -94,6 +94,11 @@ input {
   background: #4f4f4f;
 }
 
+.data-panel__title--editing {
+  color: #1f2937;
+  background: #ffffff;
+}
+
 .data-panel__title-text {
   max-width: 100%;
   margin: 0;
@@ -102,6 +107,18 @@ input {
   font-size: 1rem;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.data-panel__title-input {
+  width: calc(100% - var(--space-4));
+  height: 2rem;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: #ffffff;
+  color: #1f2937;
+  text-align: center;
+  font: inherit;
 }
 
 .data-panel__chart {
