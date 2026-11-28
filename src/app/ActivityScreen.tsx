@@ -10,6 +10,7 @@ import {
   transitionImportState,
 } from "../domain/importState.ts";
 import {
+  clampPanelPosition,
   createDefaultPanelSetup,
   normalizePanelTitle,
   type PanelSetup,
@@ -41,6 +42,7 @@ export function ActivityScreen() {
   );
   const requestId = useRef(0);
   const dataAreaRef = useRef<HTMLDivElement>(null);
+  const initializedPanel = useRef(false);
   const [panelSetup, setPanelSetup] = useState<PanelSetup>(() =>
     createDefaultPanelSetup({ widthPx: 800, heightPx: 600 }),
   );
@@ -62,14 +64,18 @@ export function ActivityScreen() {
     const updateDefaultSetup = () => {
       const bounds = dataArea.getBoundingClientRect();
       if (bounds.width > 0 && bounds.height > 0) {
-        setPanelSetup((current) =>
-          current.source.handleId === null && current.source.fileName === null
-            ? createDefaultPanelSetup({
-                widthPx: bounds.width,
-                heightPx: bounds.height,
-              })
-            : current,
-        );
+        const area = { widthPx: bounds.width, heightPx: bounds.height };
+        if (!initializedPanel.current) {
+          initializedPanel.current = true;
+          setPanelSetup((current) => ({
+            ...current,
+            ...createDefaultPanelSetup(area),
+            title: current.title,
+            source: current.source,
+          }));
+        } else {
+          setPanelSetup((current) => clampPanelPosition(current, area));
+        }
       }
     };
 
@@ -181,6 +187,16 @@ export function ActivityScreen() {
         <div className="data-area" ref={dataAreaRef}>
           <DataPanel
             setup={panelSetup}
+            dataAreaRef={dataAreaRef}
+            onGeometryChange={(geometry) =>
+              setPanelSetup((current) => ({
+                ...current,
+                xPx: geometry.xPx,
+                yPx: geometry.yPx,
+                widthPx: geometry.widthPx,
+                heightPx: geometry.heightPx,
+              }))
+            }
             selectedFileName={selectedFileName}
             title={titleEditing ? titleDraft : panelSetup.title}
             titleEditing={titleEditing}

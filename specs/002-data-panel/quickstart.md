@@ -58,6 +58,7 @@ Do not use `docker compose down -v` when validating persistence; that removes th
    Area and that side edges and corners are resize targets. Test menu ordering, keyboard-operable
    file selection/title editing/confirmation, title truncation and 200-character limit, pointer
    movement, 200-by-200 minimum dimensions, clipping, and chart resizing.
+   At small panel sizes, the chart area can be scrolled to keep its axes and warnings accessible.
    Verify the options menu has slightly rounded corners and compact rows (minimum height 2.3125 rem,
    vertical padding 0.43125 rem). Navigate with arrow keys, Home and End; the focused option must
    have a darker background contained inside the row, without an outline outside the menu.
