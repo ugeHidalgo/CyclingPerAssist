@@ -79,7 +79,7 @@ description: "Implementation tasks for the Data Panel Experience feature"
 
 ### Implementation for User Story 2
 
-- [ ] T017 [US2] Implement panel geometry helpers in `src/domain/panelSetup.ts` for dragging, side/corner resizing, 200-by-200 minimum dimensions, and clamping to the Data Area when it can contain the panel.
+- [X] T017 [US2] Implement panel geometry helpers in `src/domain/panelSetup.ts` for dragging, side/corner resizing, 200-by-200 minimum dimensions, and clamping to the Data Area when it can contain the panel.
 - [ ] T018 [US2] Create the centered title region in `src/components/DataPanel/TitlePanel.tsx` and `src/styles/theme.css`, using the Options Panel's darker surface when read-only and white when editing; preserve the chart during editing, retain the first 200 characters, and display overflow with three dots without changing the saved value.
 - [ ] T019 [US2] Implement the keyboard-operable options menu in `src/components/DataPanel/OptionsPanel.tsx` and connect it through `src/components/DataPanel/DataPanel.tsx` with exactly the specified order: file picker, edit title, Save.
 - [ ] T020 [US2] Implement panel movement from the non-chart title surface in `src/components/DataPanel/DataPanel.tsx` and `src/styles/theme.css`; give title editing priority over dragging and clip out-of-bounds portions when the Data Area is smaller than the panel.

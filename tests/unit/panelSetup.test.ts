@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   clampPanelPosition,
   createDefaultPanelSetup,
+  dragPanel,
   normalizePanelTitle,
   resizePanel,
   truncatePanelTitle,
@@ -43,6 +44,24 @@ describe("createDefaultPanelSetup", () => {
 });
 
 describe("panel geometry", () => {
+  it("moves by CSS pixels and clamps the result to the Data Area", () => {
+    const setup = createDefaultPanelSetup({ widthPx: 500, heightPx: 400 });
+    expect(
+      dragPanel(setup, 150, 80, { widthPx: 500, heightPx: 400 }),
+    ).toMatchObject({ xPx: 0, yPx: 80 });
+  });
+
+  it("clamps dragging against both Data Area boundaries", () => {
+    const setup = {
+      ...createDefaultPanelSetup({ widthPx: 500, heightPx: 400 }),
+      widthPx: 200,
+      heightPx: 150,
+    };
+    expect(
+      dragPanel(setup, 1000, 1000, { widthPx: 500, heightPx: 400 }),
+    ).toMatchObject({ xPx: 300, yPx: 250 });
+  });
+
   it("clamps CSS-pixel movement to the available Data Area", () => {
     const setup = createDefaultPanelSetup({ widthPx: 800, heightPx: 600 });
     expect(
