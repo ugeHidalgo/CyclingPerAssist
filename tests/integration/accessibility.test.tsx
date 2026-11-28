@@ -56,6 +56,45 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("activity screen accessibility", () => {
+  it("shows options in the required order and operates them from the keyboard", async () => {
+    const user = userEvent.setup();
+    render(<ActivityScreen />);
+
+    const options = screen.getByRole("button", { name: "Options" });
+    options.focus();
+    await user.keyboard("{Enter}");
+
+    const menuItems = screen.getAllByRole("menuitem");
+    expect(menuItems.map((item) => item.textContent)).toEqual([
+      "Open file picker",
+      "Edit title",
+      "Save",
+    ]);
+
+    await user.keyboard("{ArrowDown}{Enter}");
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    expect(await screen.findByRole("textbox", { name: "Data panel title" })).toHaveFocus();
+  });
+
+  it("opens and confirms the Save dialog with the keyboard", async () => {
+    const user = userEvent.setup();
+    render(<ActivityScreen />);
+
+    const options = screen.getByRole("button", { name: "Options" });
+    options.focus();
+    await user.keyboard("{Enter}");
+    await user.keyboard("{ArrowDown}{ArrowDown}{Enter}");
+
+    const dialog = await screen.findByRole("dialog", {
+      name: "Save panel setup",
+    });
+    expect(dialog).toHaveAttribute("aria-modal", "true");
+
+    const confirm = screen.getByRole("button", { name: "Confirm save" });
+    expect(confirm).toHaveFocus();
+    await user.keyboard("{Enter}");
+  });
+
   it("supports keyboard focus with a visible, high-contrast focus indicator", async () => {
     const user = userEvent.setup();
     render(<ActivityScreen />);

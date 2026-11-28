@@ -201,3 +201,100 @@ test("a newer rapid file selection wins over a delayed older read", async ({
     page.getByRole("heading", { level: 2, name: "slow-valid.fit" }),
   ).toHaveCount(0);
 });
+
+test("shows a 3-pixel resize border and supports pointer resizing and clipping", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 900, height: 700 });
+  await page.goto("/");
+  await selectFile(page, "valid-activity.fit", await fixture("valid-activity.fit"));
+
+  const panel = page.getByRole("region", { name: "Data Panel" });
+  await expect(panel).toBeVisible();
+  await expect(panel).toHaveCSS("border-top-width", "3px");
+  await expect(panel).toHaveCSS("border-right-width", "3px");
+  await expect(panel).toHaveCSS("border-bottom-width", "3px");
+  await expect(panel).toHaveCSS("border-left-width", "3px");
+  await expect(panel).toHaveCSS("border-color", "rgb(0, 0, 0)");
+
+  const title = page.locator(".data-panel__title");
+  const options = page.getByRole("region", { name: "Panel options" });
+  await expect(title).toHaveCSS("height", "50px");
+  await expect(options).toHaveCSS("height", "50px");
+
+  const chart = page.locator(".speed-chart svg");
+  await expect(chart).toBeVisible();
+  const chartWidthBefore = (await chart.boundingBox())?.width ?? 0;
+
+  async function dragPoint(
+    startX: number,
+    startY: number,
+    deltaX: number,
+    deltaY: number,
+  ) {
+    await page.mouse.move(startX, startY);
+    await page.mouse.down();
+    await page.mouse.move(startX + deltaX, startY + deltaY, { steps: 5 });
+    await page.mouse.up();
+  }
+
+  let box = await panel.boundingBox();
+  if (!box) throw new Error("Data Panel has no layout box");
+  const border = 3;
+
+  await dragPoint(box.x + box.width - border, box.y + box.height / 2, -40, 0);
+  let resized = await panel.boundingBox();
+  expect(resized?.width).toBeLessThan(box.width);
+
+  box = resized ?? box;
+  await dragPoint(box.x + box.width / 2, box.y + box.height - border, 0, -30);
+  resized = await panel.boundingBox();
+  expect(resized?.height).toBeLessThan(box.height);
+
+  box = resized ?? box;
+  await dragPoint(box.x + border, box.y + box.height / 2, 30, 0);
+  resized = await panel.boundingBox();
+  expect(resized?.width).toBeLessThan(box.width);
+
+  box = resized ?? box;
+  await dragPoint(box.x + box.width / 2, box.y + border, 0, 30);
+  resized = await panel.boundingBox();
+  expect(resized?.height).toBeLessThan(box.height);
+
+  for (const [xOffset, yOffset, deltaX, deltaY] of [
+    [0, 0, 20, 20],
+    [1, 0, -20, 20],
+    [0, 1, 20, -20],
+    [1, 1, -20, -20],
+  ] as const) {
+    box = (await panel.boundingBox()) ?? box;
+    await dragPoint(
+      box.x + xOffset * box.width,
+      box.y + yOffset * box.height,
+      deltaX,
+      deltaY,
+    );
+  }
+
+  const chartWidthAfter = (await chart.boundingBox())?.width ?? 0;
+  expect(chartWidthAfter).not.toBe(chartWidthBefore);
+
+  await page.setViewportSize({ width: 180, height: 180 });
+  await page.waitForTimeout(100);
+  const clippedBox = await panel.boundingBox();
+  expect(clippedBox).not.toBeNull();
+  expect(clippedBox?.width).toBeGreaterThanOrEqual(200);
+  expect(clippedBox?.height).toBeGreaterThanOrEqual(200);
+
+  const clippedBefore = await panel.boundingBox();
+  if (!clippedBefore) throw new Error("Data Panel disappeared when clipped");
+  await dragPoint(
+    clippedBefore.x + clippedBefore.width - border,
+    clippedBefore.y + clippedBefore.height / 2,
+    30,
+    0,
+  );
+  const clippedAfter = await panel.boundingBox();
+  expect(clippedAfter?.width).toBe(clippedBefore.width);
+  expect(clippedAfter?.height).toBe(clippedBefore.height);
+});
