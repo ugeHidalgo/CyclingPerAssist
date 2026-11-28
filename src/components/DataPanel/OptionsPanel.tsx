@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { ActivityPicker } from "../ActivityPicker.tsx";
 
 interface OptionsPanelProps {
   selectedFileName: string | null;
+  warnings: string[];
   onFileSelected: (file: File) => void;
   onEditTitle: () => void;
   onSave: () => void;
@@ -10,6 +11,7 @@ interface OptionsPanelProps {
 
 export function OptionsPanel({
   selectedFileName,
+  warnings,
   onFileSelected,
   onEditTitle,
   onSave,
@@ -19,6 +21,7 @@ export function OptionsPanel({
   const [openDirection, setOpenDirection] = useState<"first" | "last">("first");
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const menuItemRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const warningId = useId();
   const displayedFileName = immediateFileName ?? selectedFileName;
 
   useEffect(() => {
@@ -76,6 +79,7 @@ export function OptionsPanel({
           ref={menuButtonRef}
           type="button"
           className="options-panel__button"
+          aria-label="Options"
           aria-expanded={menuOpen}
           aria-haspopup="menu"
           onClick={() => setMenuOpen((open) => !open)}
@@ -87,7 +91,11 @@ export function OptionsPanel({
             }
           }}
         >
-          Options
+          <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20">
+            <circle cx="4" cy="10" r="1.5" fill="currentColor" />
+            <circle cx="10" cy="10" r="1.5" fill="currentColor" />
+            <circle cx="16" cy="10" r="1.5" fill="currentColor" />
+          </svg>
         </button>
         {menuOpen && (
           <div
@@ -140,10 +148,30 @@ export function OptionsPanel({
           </div>
         )}
       </div>
+      <span className="options-panel__announcement" aria-live="polite">
+        {warnings.join(" ")}
+      </span>
+      {warnings.length > 0 && (
+        <div className="options-panel__warning">
+          <button
+            type="button"
+            className="options-panel__button options-panel__warning-button"
+            aria-label="Activity warnings"
+            aria-describedby={warningId}
+          >
+            <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20">
+              <path d="M10 2 19 18H1L10 2Z" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+              <path d="M10 7v5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+              <circle cx="10" cy="15" r="1" fill="currentColor" />
+            </svg>
+          </button>
+          <div className="options-panel__tooltip" role="tooltip" id={warningId}>
+            {warnings.map((warning) => <p key={warning}>{warning}</p>)}
+          </div>
+        </div>
+      )}
       <span className="options-panel__filename" aria-live="polite">
-        {displayedFileName
-          ? `Selected file: ${displayedFileName}`
-          : "No file selected"}
+        {displayedFileName ?? "No file selected"}
       </span>
     </section>
   );

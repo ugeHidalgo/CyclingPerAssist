@@ -198,6 +198,7 @@ export function ActivityScreen() {
               }))
             }
             selectedFileName={selectedFileName}
+            warnings={activity?.warnings.map(describeWarning) ?? []}
             title={titleEditing ? titleDraft : panelSetup.title}
             titleEditing={titleEditing}
             onTitleChange={setTitleDraft}
@@ -209,21 +210,7 @@ export function ActivityScreen() {
                     Validating activity file...
                   </p>
                 )}
-                {activity && (
-                  <>
-                    <h2 className="activity-name">{activity.fileName}</h2>
-                    <SpeedChart activity={activity} />
-                    {activity.warnings.map((warning) => (
-                      <p
-                        className="activity-warning"
-                        role="status"
-                        key={warning.type}
-                      >
-                        {describeWarning(warning)}
-                      </p>
-                    ))}
-                  </>
-                )}
+                {activity && <SpeedChart activity={activity} />}
               </>
             }
             onFileSelected={handleFileSelected}

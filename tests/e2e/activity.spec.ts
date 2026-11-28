@@ -47,6 +47,50 @@ async function drag(
   await page.mouse.up();
 }
 
+test("shows the compact panel layout and accessible icon-only options button", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const panel = page.getByRole("region", { name: "Data Panel" });
+  const title = page.locator(".data-panel__title");
+  const options = page.getByRole("region", { name: "Panel options" });
+  const button = page.getByRole("button", { name: "Options" });
+
+  await expect(title).toHaveCSS("height", "25px");
+  await expect(options).toHaveCSS("height", "40px");
+  await expect(title).toHaveCSS("background-color", "rgb(243, 243, 243)");
+  await expect(options).toHaveCSS("background-color", "rgb(243, 243, 243)");
+  await expect(title).toHaveCSS("color", "rgb(31, 31, 31)");
+  await expect(options).toHaveCSS("color", "rgb(31, 31, 31)");
+  await expect(panel).toHaveCSS("margin", "0px");
+  await expect(panel).toHaveCSS("gap", "0px");
+  expect(
+    parseFloat(await panel.evaluate((element) => getComputedStyle(element).borderRadius)),
+  ).toBeGreaterThan(0);
+  await expect(button).toHaveText("");
+  await expect(button.locator("svg[aria-hidden='true']")).toHaveCount(1);
+  const optionsBox = await options.boundingBox();
+  const iconBox = await button.locator("svg").boundingBox();
+  if (!optionsBox || !iconBox) throw new Error("Missing options panel or icon");
+  expect(iconBox.x - optionsBox.x).toBeLessThan(12);
+  await expect(button).toHaveCSS("border-top-color", "rgba(0, 0, 0, 0)");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await expect(button).toBeFocused();
+  await expect(button).toHaveCSS("outline-style", "solid");
+  await expect(button).toHaveCSS("outline-color", "rgb(0, 90, 158)");
+  await button.hover();
+  await expect(button).toHaveCSS("border-top-color", "rgb(79, 79, 79)");
+
+  await button.click();
+  await page.getByRole("menuitem", { name: "Edit title" }).click();
+  await expect(title).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  const input = page.getByRole("textbox", { name: "Data panel title" });
+  await input.fill("Panel title");
+  await input.press("Enter");
+  await expect(page.getByRole("heading", { name: "Panel title" })).toBeVisible();
+});
+
 test("moves a blank panel within the Data Area without interrupting title editing", async ({
   page,
 }) => {
@@ -109,8 +153,8 @@ for (const direction of [
     const right = direction.includes("right");
     const top = direction.includes("top");
     const bottom = direction.includes("bottom");
-    const x = before.x + (left ? 1 : right ? before.width - 1 : before.width / 2);
-    const y = before.y + (top ? 1 : bottom ? before.height - 1 : before.height / 2);
+    const x = before.x + (left ? 2 : right ? before.width - 2 : before.width / 2);
+    const y = before.y + (top ? 2 : bottom ? before.height - 2 : before.height / 2);
     await drag(page, x, y, left ? 20 : right ? -20 : 0, top ? 20 : bottom ? -20 : 0);
     const after = await panel.boundingBox();
     if (!after) throw new Error("Missing panel after resize");
@@ -138,7 +182,7 @@ test("retains panel dimensions and clips it when the Data Area shrinks", async (
   for (const [x, y, dx, dy] of [
     [clipped.x + 1, clipped.y + 25, 20, 0],
     [clipped.x + 25, clipped.y + 1, 0, 20],
-    [clipped.x + 1, clipped.y + 1, 20, 20],
+    [clipped.x + 2, clipped.y + 2, 20, 20],
   ]) {
     await drag(page, x, y, dx, dy);
     const after = await panel.boundingBox();
@@ -158,20 +202,29 @@ test("enforces resize bounds and adapts the chart in both dimensions", async ({ 
   const chartBefore = await chart.boundingBox();
   if (!before || !chartBefore) throw new Error("Missing panel or chart");
 
-  await drag(page, before.x + before.width - 1, before.y + before.height - 1, -100, 100);
+  await drag(page, before.x + before.width - 2, before.y + before.height - 2, -100, 100);
   await expect.poll(async () => (await chart.boundingBox())?.width).toBeLessThan(chartBefore.width);
   await expect.poll(async () => (await chart.boundingBox())?.height).toBeGreaterThan(chartBefore.height);
 
   const resized = await panel.boundingBox();
   if (!resized) throw new Error("Missing resized panel");
-  await drag(page, resized.x + resized.width - 1, resized.y + resized.height - 1, -1000, -1000);
+  await drag(page, resized.x + resized.width - 2, resized.y + resized.height - 2, -1000, -1000);
   const minimum = await panel.boundingBox();
   expect(minimum?.width).toBeCloseTo(200, 0);
   expect(minimum?.height).toBeCloseTo(200, 0);
   await expect(chart).toBeVisible();
 
   if (!minimum) throw new Error("Missing minimum-sized panel");
-  await drag(page, minimum.x + minimum.width - 1, minimum.y + minimum.height - 1, 2000, 2000);
+  await expect(page.locator(".data-panel__title")).toHaveCSS("height", "25px");
+  await expect(page.getByRole("region", { name: "Panel options" })).toHaveCSS("height", "40px");
+  await page.getByRole("button", { name: "Options" }).click();
+  await page.getByRole("menuitem", { name: "Edit title" }).click();
+  const editor = page.getByRole("textbox", { name: "Data panel title" });
+  await expect(editor).toBeFocused();
+  await editor.fill("Minimum panel");
+  await editor.press("Enter");
+  await expect(chart).toBeVisible();
+  await drag(page, minimum.x + minimum.width - 2, minimum.y + minimum.height - 2, 2000, 2000);
   const maximum = await panel.boundingBox();
   const area = await page.locator(".data-area").boundingBox();
   if (!maximum || !area) throw new Error("Missing panel or Data Area");
@@ -185,23 +238,28 @@ test("starts blank and keeps an authorized local FIT selection local", async ({
   await page.goto("/");
 
   await expect(page.getByText("No file selected")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Activity warnings" })).toHaveCount(0);
   await expect(page.locator("figure.speed-chart")).toHaveCount(0);
 
   const requests: string[] = [];
   page.on("request", (request) => requests.push(request.url()));
 
-  await selectFile(
-    page,
-    "valid-activity.fit",
-    await fixture("valid-activity.fit"),
-  );
+  await page.getByRole("button", { name: "Options" }).click();
+  const chooserPromise = page.waitForEvent("filechooser");
+  await page.getByRole("menuitem", { name: "Open file picker" }).click();
+  const chooser = await chooserPromise;
+  await chooser.setFiles({
+    name: "valid-activity.fit",
+    mimeType: "application/octet-stream",
+    buffer: await fixture("valid-activity.fit"),
+  });
 
   await expect(
-    page.getByRole("heading", { level: 2, name: "valid-activity.fit" }),
+    page.getByRole("figure", { name: "Speed over elapsed time: valid-activity.fit" }),
   ).toBeVisible();
   await expect(page.locator("figure.speed-chart svg")).toBeVisible();
   expect(requests).toEqual([]);
-  await expect(page.getByText("Selected file: valid-activity.fit")).toBeVisible();
+  await expect(page.locator(".options-panel__filename")).toHaveText("valid-activity.fit");
 });
 
 test("loads a FIT activity and renders the labeled speed chart", async ({
@@ -211,10 +269,11 @@ test("loads a FIT activity and renders the labeled speed chart", async ({
   await selectFile(page, "valid-activity.fit", await fixture("valid-activity.fit"));
 
   await expect(
-    page.getByRole("heading", { level: 2, name: "valid-activity.fit" }),
+    page.getByRole("figure", { name: "Speed over elapsed time: valid-activity.fit" }),
   ).toBeVisible();
   await expect(page.locator("figure.speed-chart")).toBeVisible();
-  await expect(page.getByText("Speed over elapsed time")).toBeVisible();
+  await expect(page.locator(".data-panel__chart")).not.toContainText("Speed over elapsed time");
+  await expect(page.locator(".data-panel__chart")).not.toContainText("valid-activity.fit");
   await expect(page.getByText("Elapsed time (minutes)")).toBeVisible();
   await expect(page.getByText("Speed (km/h)")).toBeVisible();
   await expect(page.locator(".speed-chart svg")).toBeVisible();
@@ -230,22 +289,63 @@ test("renders missing-speed and recorded-pause gaps in the chart", async ({
     await fixture("incomplete-data.fit"),
   );
 
-  await expect(
-    page.getByText("Omitted 1 record without timestamps."),
-  ).toBeVisible();
-  await expect(
-    page.getByText("Speed is missing from 1 record; the chart shows a gap."),
-  ).toBeVisible();
+  const warning = page.getByRole("button", { name: "Activity warnings" });
+  const tooltip = page.getByRole("tooltip", { includeHidden: true });
+  await expect(warning).toBeVisible();
+  await expect(warning).toHaveAccessibleDescription(
+    "Omitted 1 record without timestamps. Speed is missing from 1 record; the chart shows a gap.",
+  );
+  await expect(tooltip).toBeHidden();
+  await expect(page.locator(".data-panel__chart")).not.toContainText("without timestamps");
+  const optionsButton = await page.getByRole("button", { name: "Options" }).boundingBox();
+  const warningBox = await warning.boundingBox();
+  const filenameBox = await page.getByText("incomplete-data.fit", { exact: true }).boundingBox();
+  if (!optionsButton || !warningBox || !filenameBox) throw new Error("Missing options controls");
+  expect(optionsButton.x + optionsButton.width).toBeLessThanOrEqual(warningBox.x);
+  expect(warningBox.x + warningBox.width).toBeLessThanOrEqual(filenameBox.x);
+  await warning.hover();
+  await expect(tooltip).toBeVisible();
+  await expect(tooltip).toContainText("Omitted 1 record without timestamps.");
+  await expect(tooltip).toContainText("Speed is missing from 1 record; the chart shows a gap.");
+  await page.mouse.move(0, 0);
+  await expect(tooltip).toBeHidden();
+  await page.getByRole("button", { name: "Options" }).focus();
+  await page.keyboard.press("Tab");
+  await expect(warning).toBeFocused();
+  await expect(tooltip).toBeVisible();
+  await page.keyboard.press("Tab");
+  await expect(tooltip).toBeHidden();
   const missingSpeedPath = await page
     .locator("path.recharts-line-curve")
     .first()
     .getAttribute("d");
   expect((missingSpeedPath?.match(/M/g) ?? []).length).toBeGreaterThan(1);
 
+  const panel = page.getByRole("region", { name: "Data Panel" });
+  const panelBefore = await panel.boundingBox();
+  if (!panelBefore) throw new Error("Missing panel");
+  await drag(
+    page,
+    panelBefore.x + panelBefore.width - 2,
+    panelBefore.y + panelBefore.height - 2,
+    -1000,
+    -1000,
+  );
+  await warning.hover();
+  const panelMinimum = await panel.boundingBox();
+  const tooltipBox = await tooltip.boundingBox();
+  if (!panelMinimum || !tooltipBox) throw new Error("Missing panel or warning hint");
+  expect(panelMinimum.width).toBe(200);
+  expect(panelMinimum.height).toBe(200);
+  expect(tooltipBox.y).toBeGreaterThanOrEqual(panelMinimum.y + 2);
+  expect(tooltipBox.x + tooltipBox.width).toBeLessThanOrEqual(panelMinimum.x + panelMinimum.width - 2);
+  await page.mouse.move(0, 0);
+
   await selectFile(page, "recorded-pause.fit", await fixture("recorded-pause.fit"));
   await expect(
-    page.getByRole("heading", { level: 2, name: "recorded-pause.fit" }),
+    page.getByRole("figure", { name: "Speed over elapsed time: recorded-pause.fit" }),
   ).toBeVisible();
+  await expect(warning).toHaveCount(0);
   const pausePath = await page
     .locator("path.recharts-line-curve")
     .first()
@@ -278,7 +378,7 @@ test("explains unsupported GPX, missing-speed, and corrupt FIT files", async ({
     "The FIT file is corrupt, incomplete, or failed integrity validation.",
   );
   await expect(
-    page.getByRole("heading", { level: 2, name: "corrupt.fit" }),
+    page.getByRole("figure", { name: "Speed over elapsed time: corrupt.fit" }),
   ).toHaveCount(0);
   await dismissImportError(page);
 });
@@ -289,7 +389,7 @@ test("retains the previous chart when a replacement FIT file is corrupt", async 
   await page.goto("/");
   await selectFile(page, "valid-activity.fit", await fixture("valid-activity.fit"));
   await expect(
-    page.getByRole("heading", { level: 2, name: "valid-activity.fit" }),
+    page.getByRole("figure", { name: "Speed over elapsed time: valid-activity.fit" }),
   ).toBeVisible();
 
   const corrupt = Buffer.from(await fixture("valid-activity.fit"));
@@ -299,11 +399,11 @@ test("retains the previous chart when a replacement FIT file is corrupt", async 
 
   await expectImportError(page, /corrupt|integrity/i);
   await expect(
-    page.getByRole("heading", { level: 2, name: "valid-activity.fit" }),
-  ).toBeVisible();
+    page.locator("figure.speed-chart"),
+  ).toHaveAttribute("aria-label", "Speed over elapsed time: valid-activity.fit");
   await expect(page.locator("figure.speed-chart svg")).toBeVisible();
   await expect(
-    page.getByRole("heading", { level: 2, name: "corrupt-replacement.fit" }),
+    page.locator('figure.speed-chart[aria-label="Speed over elapsed time: corrupt-replacement.fit"]'),
   ).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
@@ -336,18 +436,18 @@ test("a newer rapid file selection wins over a delayed older read", async ({
   await selectFile(page, "newest-zero.fit", await fixture("recorded-zero.fit"));
 
   await expect(
-    page.getByRole("heading", { level: 2, name: "newest-zero.fit" }),
+    page.getByRole("figure", { name: "Speed over elapsed time: newest-zero.fit" }),
   ).toBeVisible();
   await page.waitForTimeout(600);
   await expect(
-    page.getByRole("heading", { level: 2, name: "newest-zero.fit" }),
+    page.getByRole("figure", { name: "Speed over elapsed time: newest-zero.fit" }),
   ).toBeVisible();
   await expect(
-    page.getByRole("heading", { level: 2, name: "slow-valid.fit" }),
+    page.getByRole("figure", { name: "Speed over elapsed time: slow-valid.fit" }),
   ).toHaveCount(0);
 });
 
-test("shows a 3-pixel resize border and supports pointer resizing and clipping", async ({
+test("shows a 2-pixel inset resize border and supports pointer resizing and clipping", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 900, height: 700 });
@@ -356,16 +456,20 @@ test("shows a 3-pixel resize border and supports pointer resizing and clipping",
 
   const panel = page.getByRole("region", { name: "Data Panel" });
   await expect(panel).toBeVisible();
-  await expect(panel).toHaveCSS("border-top-width", "3px");
-  await expect(panel).toHaveCSS("border-right-width", "3px");
-  await expect(panel).toHaveCSS("border-bottom-width", "3px");
-  await expect(panel).toHaveCSS("border-left-width", "3px");
-  await expect(panel).toHaveCSS("border-color", "rgb(0, 0, 0)");
+  await expect(panel).toHaveCSS("border-top-width", "2px");
+  await expect(panel).toHaveCSS("border-right-width", "2px");
+  await expect(panel).toHaveCSS("border-bottom-width", "2px");
+  await expect(panel).toHaveCSS("border-left-width", "2px");
+  await expect(panel).toHaveCSS("border-style", "solid");
+  await expect(panel).toHaveCSS("border-top-color", "rgb(184, 184, 184)");
+  await expect(panel).toHaveCSS("border-left-color", "rgb(184, 184, 184)");
+  await expect(panel).toHaveCSS("border-bottom-color", "rgb(215, 215, 215)");
+  await expect(panel).toHaveCSS("border-right-color", "rgb(215, 215, 215)");
 
   const title = page.locator(".data-panel__title");
   const options = page.getByRole("region", { name: "Panel options" });
-  await expect(title).toHaveCSS("height", "50px");
-  await expect(options).toHaveCSS("height", "50px");
+  await expect(title).toHaveCSS("height", "25px");
+  await expect(options).toHaveCSS("height", "40px");
 
   const chart = page.locator(".speed-chart svg");
   await expect(chart).toBeVisible();
@@ -385,7 +489,7 @@ test("shows a 3-pixel resize border and supports pointer resizing and clipping",
 
   let box = await panel.boundingBox();
   if (!box) throw new Error("Data Panel has no layout box");
-  const border = 3;
+  const border = 1;
 
   await dragPoint(box.x + box.width - border, box.y + box.height / 2, -40, 0);
   let resized = await panel.boundingBox();

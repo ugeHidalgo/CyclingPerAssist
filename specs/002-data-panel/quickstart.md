@@ -54,11 +54,22 @@ Do not use `docker compose down -v` when validating persistence; that removes th
    panel setup fields, including filename and optional opaque handle UUID, may reach the API.
    Confirm that file bytes, telemetry, browser handle objects, and absolute paths are absent from
    requests, PostgreSQL rows, and application logs.
-4. **Panel interactions**: Verify the thin, visible border is distinguishable from the Data
-   Area and that side edges and corners are resize targets. Test menu ordering, keyboard-operable
+4. **Panel interactions**: Verify the 2 px inset-looking border is visible on all four sides
+   in shades of the panel surface color, and that
+   side edges and corners are resize targets. Test menu ordering, keyboard-operable
    file selection/title editing/confirmation, title truncation and 200-character limit, pointer
    movement, 200-by-200 minimum dimensions, clipping, and chart resizing.
-   At small panel sizes, the chart area can be scrolled to keep its axes and warnings accessible.
+   At small panel sizes, the chart area can be scrolled to keep its axes accessible.
+   For an activity with missing-data warnings, check the warning icon between the options button
+   and filename, and verify all messages appear on hover or keyboard focus and disappear when
+   hover or focus ends. There should be no warning banner in the chart area.
+   Verify the outer corners are slightly rounded with no external margins or gaps, the title and
+   options surfaces match in very light gray, and their heights remain 25 px and 40 px after
+   resizing. The title surface turns white while editing. Verify the options button shows only an
+   icon, has no visible border until hovered, and retains visible keyboard focus.
+   Verify no duplicate filename or chart title appears above the graph, while the Options Panel
+   shows only the filename without a "Selected file" label and the chart has an accessible name.
+   Verify the options icon sits close to the panel's left edge.
    Verify the options menu has slightly rounded corners and compact rows (minimum height 2.3125 rem,
    vertical padding 0.43125 rem). Navigate with arrow keys, Home and End; the focused option must
    have a darker background contained inside the row, without an outline outside the menu.

@@ -13,6 +13,7 @@ interface DataPanelProps {
   dataAreaRef: RefObject<HTMLDivElement | null>;
   onGeometryChange: (setup: PanelSetup) => void;
   selectedFileName: string | null;
+  warnings: string[];
   title: string;
   titleEditing: boolean;
   onTitleChange: (title: string) => void;
@@ -28,6 +29,7 @@ export function DataPanel({
   dataAreaRef,
   onGeometryChange,
   selectedFileName,
+  warnings,
   title,
   titleEditing,
   onTitleChange,
@@ -151,6 +153,7 @@ export function DataPanel({
       <div className="data-panel__chart">{chart}</div>
       <OptionsPanel
         selectedFileName={selectedFileName}
+        warnings={warnings}
         onFileSelected={onFileSelected}
         onEditTitle={onEditTitle}
         onSave={onSave}
