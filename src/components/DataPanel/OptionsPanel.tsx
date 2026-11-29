@@ -1,9 +1,12 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { ActivityPicker } from "../ActivityPicker.tsx";
 
 interface OptionsPanelProps {
   selectedFileName: string | null;
   warnings: string[];
+  fileInputRef: RefObject<HTMLInputElement | null>;
+  onOpenFilePicker: () => void;
+  onFilePickerClosed: () => void;
   onFileSelected: (file: File) => void;
   onEditTitle: () => void;
   onSave: () => void;
@@ -12,6 +15,9 @@ interface OptionsPanelProps {
 export function OptionsPanel({
   selectedFileName,
   warnings,
+  fileInputRef,
+  onOpenFilePicker,
+  onFilePickerClosed,
   onFileSelected,
   onEditTitle,
   onSave,
@@ -67,6 +73,8 @@ export function OptionsPanel({
   return (
     <section className="options-panel" aria-label="Panel options">
       <ActivityPicker
+        inputRef={fileInputRef}
+        onFilePickerClosed={onFilePickerClosed}
         onFileSelected={(file) => {
           setMenuOpen(false);
           onFileSelected(file);
@@ -112,7 +120,7 @@ export function OptionsPanel({
               className="options-panel__menu-item"
               onClick={() => {
                 setMenuOpen(false);
-                document.getElementById("activity-file")?.click();
+                onOpenFilePicker();
               }}
             >
               Open file picker

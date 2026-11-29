@@ -67,6 +67,10 @@ Do not use `docker compose down -v` when validating persistence; that removes th
    options surfaces match in very light gray, and their heights remain 25 px and 40 px after
    resizing. The title surface turns white while editing. Verify the options button shows only an
    icon, has no visible border until hovered, and retains visible keyboard focus.
+   Choose "Open file picker": verify the application dims and becomes inert with a centered loading
+   icon while the picker opens. Once the picker is open, verify the icon disappears while the
+   overlay remains. Select a file or cancel and verify the overlay disappears and the application
+   becomes interactive again.
    Verify no duplicate filename or chart title appears above the graph, while the Options Panel
    shows only the filename without a "Selected file" label and the chart has an accessible name.
    The speed line should have no point markers; missing-speed and recorded-pause gaps must remain

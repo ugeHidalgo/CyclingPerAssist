@@ -262,6 +262,52 @@ test("starts blank and keeps an authorized local FIT selection local", async ({
   await expect(page.locator(".options-panel__filename")).toHaveText("valid-activity.fit");
 });
 
+test("disables the screen while the file picker opens and remains disabled until selection", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const content = page.locator(".activity-screen__content");
+  await page.getByRole("button", { name: "Options" }).click();
+  const chooserPromise = page.waitForEvent("filechooser");
+  await page.getByRole("menuitem", { name: "Open file picker" }).click();
+  const chooser = await chooserPromise;
+
+  await expect(content).toHaveAttribute("inert", "");
+  await expect(page.getByRole("status", { name: "Opening activity file picker" })).toBeVisible();
+  await expect(page.getByTestId("file-picker-backdrop")).toBeVisible();
+
+  await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+  await expect(page.getByRole("status", { name: "Opening activity file picker" })).toHaveCount(0);
+  await expect(page.getByTestId("file-picker-backdrop")).toBeVisible();
+  await expect(content).toHaveAttribute("inert", "");
+
+  await chooser.setFiles({
+    name: "valid-activity.fit",
+    mimeType: "application/octet-stream",
+    buffer: await fixture("valid-activity.fit"),
+  });
+  await expect(page.getByTestId("file-picker-backdrop")).toHaveCount(0);
+  await expect(content).not.toHaveAttribute("inert", "");
+  await expect(page.locator(".speed-chart svg")).toBeVisible();
+});
+
+test("reenables the screen when the file picker is cancelled", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const content = page.locator(".activity-screen__content");
+  await page.getByRole("button", { name: "Options" }).click();
+  const chooserPromise = page.waitForEvent("filechooser");
+  await page.getByRole("menuitem", { name: "Open file picker" }).click();
+  await chooserPromise;
+
+  await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+  await expect(page.getByTestId("file-picker-backdrop")).toBeVisible();
+  await page.locator("#activity-file").dispatchEvent("cancel");
+  await expect(page.getByTestId("file-picker-backdrop")).toHaveCount(0);
+  await expect(content).not.toHaveAttribute("inert", "");
+});
+
 test("loads a FIT activity and renders the labeled speed chart", async ({
   page,
 }) => {

@@ -53,6 +53,7 @@ As a cyclist, I want to move and resize the Data Panel and give it a title so th
 13. **Given** the options button is displayed, **When** the pointer is not over it, **Then** it shows only an options icon without visible text or a visible border; the border appears on hover and keyboard focus remains visible.
 14. **Given** an activity is displayed, **When** the chart is shown, **Then** no duplicate filename or chart title appears above it; the filename remains in the Options Panel and the chart retains an accessible name.
 15. **Given** the activity has missing-data warnings, **When** the panel is shown, **Then** a warning icon appears between the options button and filename instead of chart banners. Hovering or keyboard-focusing it reveals every warning; the hint disappears when hover or keyboard focus ends. With no warnings, the icon is absent.
+16. **Given** the user chooses "Open file picker", **When** the browser file picker is opening, **Then** the whole application is inert under a dimmed overlay and a loading icon is visible. Once the picker has opened, the icon disappears but the application remains inert until the picker closes, either by selecting a file or cancelling; then the application is re-enabled.
 
 ---
 
@@ -120,6 +121,7 @@ As a cyclist, I want to save my Data Panel setup and restore it in a later sessi
 - **FR-023**: If a confirmed setup save fails, the system MUST keep the current panel values in the active session, keep them marked as unsaved, show a clear error, allow the user to retry, and leave the previously saved setup unchanged.
 - **FR-024**: When multiple sessions save the same user's setup, the most recently confirmed successful save MUST replace the previously saved setup; the system MUST NOT block it with a conflict or locking prompt.
 - **FR-025**: The options menu, file picker, title editor, and Save and close confirmation dialogs MUST be operable by keyboard. The menu MUST support arrow-key navigation, Home and End, activation with Enter or Space, and Escape to close and restore focus to the options button. Moving and resizing the Data Panel MAY require a mouse.
+- **FR-026**: When the user chooses "Open file picker", the application MUST become inert and show a loading icon while the browser's file picker is opening. When the application window loses focus to the open picker, the loading icon MUST disappear while the application remains inert. When the picker closes by selection or cancellation and the application regains focus, the overlay MUST disappear and the application MUST become interactive again.
 
 ### Key Entities *(include if feature involves data)*
 

@@ -14,6 +14,9 @@ interface DataPanelProps {
   onGeometryChange: (setup: PanelSetup) => void;
   selectedFileName: string | null;
   warnings: string[];
+  fileInputRef: RefObject<HTMLInputElement | null>;
+  onOpenFilePicker: () => void;
+  onFilePickerClosed: () => void;
   title: string;
   titleEditing: boolean;
   onTitleChange: (title: string) => void;
@@ -30,6 +33,9 @@ export function DataPanel({
   onGeometryChange,
   selectedFileName,
   warnings,
+  fileInputRef,
+  onOpenFilePicker,
+  onFilePickerClosed,
   title,
   titleEditing,
   onTitleChange,
@@ -154,6 +160,9 @@ export function DataPanel({
       <OptionsPanel
         selectedFileName={selectedFileName}
         warnings={warnings}
+        fileInputRef={fileInputRef}
+        onOpenFilePicker={onOpenFilePicker}
+        onFilePickerClosed={onFilePickerClosed}
         onFileSelected={onFileSelected}
         onEditTitle={onEditTitle}
         onSave={onSave}
