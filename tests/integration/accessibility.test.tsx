@@ -56,6 +56,45 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("activity screen accessibility", () => {
+  it("operates the workspace menus by keyboard and toggles the Data Area grid", async () => {
+    const user = userEvent.setup();
+    render(<ActivityScreen />);
+    const menu = screen.getByRole("menubar", { name: "Area Data Title" });
+    const triggers = screen.getAllByRole("menuitem", { expanded: false });
+    expect(triggers.map((item) => item.textContent)).toEqual(["Cycling Performance", "View"]);
+    expect(menu).toContainElement(triggers[0]);
+    await user.tab();
+    expect(triggers[0]).toHaveFocus();
+    await user.keyboard("{ArrowDown}");
+    const about = screen.getByRole("menuitem", { name: "About Cycling Performance Assistant" });
+    expect(about).toHaveFocus();
+    await user.keyboard("{Enter}");
+    const dialog = screen.getByRole("dialog", { name: "Cycling Performance Assistant" });
+    expect(dialog).toHaveAttribute("aria-modal", "true");
+    expect(screen.getByText("Created by Eugenio Hidalgo")).toBeInTheDocument();
+    expect(screen.getByText("ugeHidalgo@gmail.com")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Close" })).toHaveFocus();
+    await user.keyboard("{Tab}{Shift>}{Tab}{/Shift}");
+    expect(screen.getByRole("button", { name: "Close" })).toHaveFocus();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(triggers[0]).toHaveFocus();
+    await user.keyboard("{ArrowRight}{Enter}");
+    const grid = screen.getByRole("menuitemcheckbox", { name: "Data Area Grid" });
+    expect(grid).toHaveAttribute("aria-checked", "false");
+    expect(grid).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    expect(triggers[1]).toHaveFocus();
+    expect(document.querySelector(".data-area")).toHaveClass("data-area--grid");
+    await user.keyboard("{Enter}");
+    expect(screen.getByRole("menuitemcheckbox", { name: "Data Area Grid" })).toHaveAttribute("aria-checked", "true");
+    await user.keyboard(" ");
+    expect(document.querySelector(".data-area")).not.toHaveClass("data-area--grid");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByText("No file selected")).toBeInTheDocument();
+  });
+
   it("shows options in the required order and operates them from the keyboard", async () => {
     const user = userEvent.setup();
     render(<ActivityScreen />);
@@ -65,7 +104,7 @@ describe("activity screen accessibility", () => {
     await user.keyboard("{Enter}");
 
     const menuItems = screen.getAllByRole("menuitem");
-    expect(menuItems.map((item) => item.textContent)).toEqual([
+    expect(menuItems.filter((item) => item.closest('[role="menu"]')).map((item) => item.textContent)).toEqual([
       "Open file picker",
       "Edit title",
       "Save",
@@ -84,13 +123,13 @@ describe("activity screen accessibility", () => {
     options.focus();
     await user.keyboard(" ");
 
-    expect(screen.getAllByRole("menuitem")[0]).toHaveFocus();
+    expect(screen.getByRole("menuitem", { name: "Open file picker" })).toHaveFocus();
     await user.keyboard("{End}");
-    expect(screen.getAllByRole("menuitem")[2]).toHaveFocus();
+    expect(screen.getByRole("menuitem", { name: "Save" })).toHaveFocus();
     await user.keyboard("{Home}");
-    expect(screen.getAllByRole("menuitem")[0]).toHaveFocus();
+    expect(screen.getByRole("menuitem", { name: "Open file picker" })).toHaveFocus();
     await user.keyboard("{ArrowDown}");
-    expect(screen.getAllByRole("menuitem")[1]).toHaveFocus();
+    expect(screen.getByRole("menuitem", { name: "Edit title" })).toHaveFocus();
     await user.keyboard("{Escape}");
 
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
@@ -103,7 +142,8 @@ describe("activity screen accessibility", () => {
 
     screen.getByRole("button", { name: "Options" }).focus();
     await user.keyboard("{Enter}");
-    const [first, second] = screen.getAllByRole("menuitem");
+    const first = screen.getByRole("menuitem", { name: "Open file picker" });
+    const second = screen.getByRole("menuitem", { name: "Edit title" });
     const focusedStyle = getComputedStyle(first);
     expect(first).toHaveFocus();
     expect(focusedStyle.backgroundColor).not.toBe(
@@ -139,8 +179,7 @@ describe("activity screen accessibility", () => {
 
     await user.tab();
 
-    const fileInput = screen.getByLabelText("Activity file");
-    expect(fileInput).toHaveFocus();
+    expect(screen.getByRole("menuitem", { name: "Cycling Performance" })).toHaveFocus();
 
     expect(
       contrastRatio(

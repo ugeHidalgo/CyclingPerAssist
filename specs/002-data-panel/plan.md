@@ -102,6 +102,9 @@ src/
 │   └── ActivityScreen.tsx
 ├── components/
 │   ├── DataPanel/
+│   ├── AreaDataTitle.tsx
+│   ├── AboutDialog.tsx
+│   ├── DropdownMenu.tsx
 │   ├── SpeedChart.tsx
 │   └── ImportError.tsx
 ├── domain/
@@ -153,6 +156,28 @@ database. On shutdown it stops Kestrel and PostgreSQL gracefully. Publish only t
 
 ## Validation Strategy
 
+- **T040 workspace rearrangement**: Use `AreaDataTitle` above the Data Area and share dropdown
+  rendering and keyboard navigation with the Options menu through `DropdownMenu`. The top panel is
+  30 CSS pixels high including its border, with only a bottom border matching the Data Panels'
+  2-CSS-pixel inset-looking style (no top or side borders), and horizontal
+  "Cycling Performance" and "View" entries. Reuse the existing Options menu styling and keyboard
+  patterns for their dropdowns, containing only "About Cycling Performance Assistant" and
+  "Data Area Grid" respectively. Render `AboutDialog` outside the inert workspace, with the
+  application title, a brief description, and the author name and email in its bottom footer.
+  Use an icon-only X close control in the top-right corner, with accessible name "Close".
+  Follow the existing import dialog's focus handling: focus the X, contain Tab navigation,
+  support Escape, and restore focus to the menu trigger on dismissal. Use neutral surface styling.
+  Store grid visibility
+  in `ActivityScreen`, initially disabled and without persistence. Use a checked menu item and a
+  radial-gradient background repeated every 50 CSS pixels in both axes behind the Data Panels.
+  Validate keyboard/pointer toggling, the visible check mark, grid spacing, and unchanged panel geometry.
+  Validate the 30-pixel total height,
+  bottom-only border, menu order, exact labels,
+  dropdown contents, and keyboard access with focused integration/browser tests, while retaining
+  panel geometry, clipping, and whole-screen file-picker blocking.
+  Remove the large application heading and outer workspace margins/padding. The top bar fills
+  the viewport width; the Data Area fills the remaining space below the 30-pixel bar with a
+  2-CSS-pixel margin on all four sides. Validate the margin and resizing without reserved heading space.
 - Keep the existing FIT parser, activity domain model, and import error behavior as regression
   boundaries. Add focused panel and file-handle-store tests before changing import state.
 - Test title limits, geometry clamping/clipping, the 2-CSS-pixel inset panel-colored border and side/corner resize targets, including disabled resizing while the panel is clipped,

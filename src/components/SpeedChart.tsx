@@ -65,7 +65,7 @@ export function SpeedChart({ activity }: SpeedChartProps) {
               dataKey="speedKmh"
               type="linear"
               connectNulls={false}
-              dot={{ r: 2 }}
+              dot={false}
               isAnimationActive={false}
               stroke="var(--color-accent)"
             />

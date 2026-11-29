@@ -1,17 +1,45 @@
-import { useState, type ChangeEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type Ref,
+} from "react";
 
 interface ActivityPickerProps {
   onFileSelected: (file: File) => void;
+  onFilePickerClosed?: () => void;
+  inputRef?: Ref<HTMLInputElement>;
   selectedFileName?: string | null;
   onFileNameSelected?: (fileName: string) => void;
 }
 
 export function ActivityPicker({
   onFileSelected,
+  onFilePickerClosed,
+  inputRef,
   selectedFileName: selectedFileNameProp,
   onFileNameSelected,
 }: ActivityPickerProps) {
   const [selectedFileName, setSelectedFileName] = useState(selectedFileNameProp ?? "");
+  const internalInputRef = useRef<HTMLInputElement>(null);
+  const assignInputRef = useCallback((element: HTMLInputElement | null) => {
+    internalInputRef.current = element;
+    if (typeof inputRef === "function") {
+      inputRef(element);
+    } else if (inputRef) {
+      inputRef.current = element;
+    }
+  }, [inputRef]);
+
+  useEffect(() => {
+    const input = internalInputRef.current;
+    if (!input || !onFilePickerClosed) return;
+
+    input.addEventListener("cancel", onFilePickerClosed);
+    return () => input.removeEventListener("cancel", onFilePickerClosed);
+  }, [onFilePickerClosed]);
 
   function handleChange(event: ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0];
@@ -19,6 +47,7 @@ export function ActivityPicker({
       return;
     }
 
+    onFilePickerClosed?.();
     setSelectedFileName(file.name);
     onFileNameSelected?.(file.name);
     event.currentTarget.value = "";
@@ -28,7 +57,12 @@ export function ActivityPicker({
   return (
     <section className="activity-picker">
       <label htmlFor="activity-file">Activity file</label>
-      <input id="activity-file" type="file" onChange={handleChange} />
+      <input
+        ref={assignInputRef}
+        id="activity-file"
+        type="file"
+        onChange={handleChange}
+      />
       {selectedFileNameProp === undefined && (
         <p className="activity-picker__selection" aria-live="polite">
           {selectedFileName

@@ -44,13 +44,16 @@ vi.mock("recharts", async () => {
     Line: ({
       connectNulls,
       dataKey,
+      dot,
     }: {
       connectNulls?: boolean;
       dataKey: string;
+      dot?: boolean;
     }) =>
       createElement("span", {
         "data-testid": "speed-line",
         "data-connect-nulls": String(connectNulls),
+        "data-dot": String(dot),
         "data-key": dataKey,
       }),
     CartesianGrid: () => createElement("span"),
@@ -93,6 +96,7 @@ describe("speed chart contract", () => {
       "data-key",
       "speedKmh",
     );
+    expect(screen.getByTestId("speed-line")).toHaveAttribute("data-dot", "false");
     const chartPoints = screen
       .getByTestId("chart-data")
       .getAttribute("data-points");

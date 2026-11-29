@@ -3,6 +3,8 @@ import { parseFitActivity } from "../adapters/fitActivity.ts";
 import { DataPanel } from "../components/DataPanel/DataPanel.tsx";
 import { ImportError } from "../components/ImportError.tsx";
 import { SpeedChart } from "../components/SpeedChart.tsx";
+import { AreaDataTitle } from "../components/AreaDataTitle.tsx";
+import { AboutDialog } from "../components/AboutDialog.tsx";
 import type { ActivityWarning } from "../domain/activity.ts";
 import { ActivityImportError } from "../domain/importError.ts";
 import {
@@ -42,7 +44,11 @@ export function ActivityScreen() {
   );
   const requestId = useRef(0);
   const dataAreaRef = useRef<HTMLDivElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const initializedPanel = useRef(false);
+  const [filePickerState, setFilePickerState] = useState<
+    "closed" | "opening" | "open"
+  >("closed");
   const [panelSetup, setPanelSetup] = useState<PanelSetup>(() =>
     createDefaultPanelSetup({ widthPx: 800, heightPx: 600 }),
   );
@@ -54,6 +60,28 @@ export function ActivityScreen() {
   >(null);
   const [titleEditing, setTitleEditing] = useState(false);
   const [titleDraft, setTitleDraft] = useState("");
+  const [gridVisible, setGridVisible] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(false);
+
+  useEffect(() => {
+    const handleWindowBlur = () => {
+      setFilePickerState((current) =>
+        current === "opening" ? "open" : current,
+      );
+    };
+    const handleWindowFocus = () => {
+      setFilePickerState((current) =>
+        current === "closed" ? current : "closed",
+      );
+    };
+
+    window.addEventListener("blur", handleWindowBlur);
+    window.addEventListener("focus", handleWindowFocus);
+    return () => {
+      window.removeEventListener("blur", handleWindowBlur);
+      window.removeEventListener("focus", handleWindowFocus);
+    };
+  }, []);
 
   useEffect(() => {
     const dataArea = dataAreaRef.current;
@@ -103,6 +131,20 @@ export function ActivityScreen() {
     dispatch({ type: "start", requestId: currentRequestId });
 
     void importFile(file, currentRequestId, previousSource);
+  }
+
+  function handleOpenFilePicker() {
+    const fileInput = fileInputRef.current;
+    if (!fileInput) {
+      throw new Error("The activity file picker is not available.");
+    }
+
+    setFilePickerState("opening");
+    fileInput.click();
+  }
+
+  function handleFilePickerClosed() {
+    setFilePickerState("closed");
   }
 
   async function importFile(
@@ -182,9 +224,20 @@ export function ActivityScreen() {
 
   return (
     <main className="activity-screen">
-      <div inert={errorDialogVisible}>
-        <h1>Cycling Performance Assistant</h1>
-        <div className="data-area" ref={dataAreaRef}>
+      <div
+        className="activity-screen__content"
+        inert={aboutOpen || errorDialogVisible || filePickerState !== "closed"}
+        aria-busy={filePickerState !== "closed"}
+      >
+        <AreaDataTitle
+          gridVisible={gridVisible}
+          onToggleGrid={() => setGridVisible((current) => !current)}
+          onOpenAbout={() => setAboutOpen(true)}
+        />
+        <div
+          className={`data-area${gridVisible ? " data-area--grid" : ""}`}
+          ref={dataAreaRef}
+        >
           <DataPanel
             setup={panelSetup}
             dataAreaRef={dataAreaRef}
@@ -199,6 +252,9 @@ export function ActivityScreen() {
             }
             selectedFileName={selectedFileName}
             warnings={activity?.warnings.map(describeWarning) ?? []}
+            fileInputRef={fileInputRef}
+            onOpenFilePicker={handleOpenFilePicker}
+            onFilePickerClosed={handleFilePickerClosed}
             title={titleEditing ? titleDraft : panelSetup.title}
             titleEditing={titleEditing}
             onTitleChange={setTitleDraft}
@@ -219,6 +275,23 @@ export function ActivityScreen() {
           />
         </div>
       </div>
+      {aboutOpen && <AboutDialog onClose={() => setAboutOpen(false)} />}
+      {filePickerState !== "closed" && (
+        <div
+          className="activity-screen__file-picker-backdrop"
+          data-testid="file-picker-backdrop"
+          aria-hidden="true"
+        />
+      )}
+      {filePickerState === "opening" && (
+        <div
+          className="activity-screen__file-picker-loading"
+          role="status"
+          aria-label="Opening activity file picker"
+        >
+          <span className="activity-screen__loading-icon" aria-hidden="true" />
+        </div>
+      )}
       {state.status === "error" && errorDialogVisible && (
         <ImportError
           error={state.error}
