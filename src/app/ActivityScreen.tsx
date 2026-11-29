@@ -3,6 +3,8 @@ import { parseFitActivity } from "../adapters/fitActivity.ts";
 import { DataPanel } from "../components/DataPanel/DataPanel.tsx";
 import { ImportError } from "../components/ImportError.tsx";
 import { SpeedChart } from "../components/SpeedChart.tsx";
+import { AreaDataTitle } from "../components/AreaDataTitle.tsx";
+import { AboutDialog } from "../components/AboutDialog.tsx";
 import type { ActivityWarning } from "../domain/activity.ts";
 import { ActivityImportError } from "../domain/importError.ts";
 import {
@@ -58,6 +60,8 @@ export function ActivityScreen() {
   >(null);
   const [titleEditing, setTitleEditing] = useState(false);
   const [titleDraft, setTitleDraft] = useState("");
+  const [gridVisible, setGridVisible] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(false);
 
   useEffect(() => {
     const handleWindowBlur = () => {
@@ -222,11 +226,18 @@ export function ActivityScreen() {
     <main className="activity-screen">
       <div
         className="activity-screen__content"
-        inert={errorDialogVisible || filePickerState !== "closed"}
+        inert={aboutOpen || errorDialogVisible || filePickerState !== "closed"}
         aria-busy={filePickerState !== "closed"}
       >
-        <h1>Cycling Performance Assistant</h1>
-        <div className="data-area" ref={dataAreaRef}>
+        <AreaDataTitle
+          gridVisible={gridVisible}
+          onToggleGrid={() => setGridVisible((current) => !current)}
+          onOpenAbout={() => setAboutOpen(true)}
+        />
+        <div
+          className={`data-area${gridVisible ? " data-area--grid" : ""}`}
+          ref={dataAreaRef}
+        >
           <DataPanel
             setup={panelSetup}
             dataAreaRef={dataAreaRef}
@@ -264,6 +275,7 @@ export function ActivityScreen() {
           />
         </div>
       </div>
+      {aboutOpen && <AboutDialog onClose={() => setAboutOpen(false)} />}
       {filePickerState !== "closed" && (
         <div
           className="activity-screen__file-picker-backdrop"

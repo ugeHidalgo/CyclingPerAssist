@@ -47,6 +47,84 @@ async function drag(
   await page.mouse.up();
 }
 
+test("fills the viewport below the 30-pixel workspace menu and toggles a 50-pixel dot grid", async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 700 });
+  await page.goto("/");
+  await expect(page.locator(".data-area")).toHaveCSS("background-image", "none");
+  const menu = page.getByRole("menubar", { name: "Area Data Title" });
+  await expect(page.getByRole("heading", { name: "Cycling Performance Assistant", exact: true })).toHaveCount(0);
+  await expect(menu).toHaveCSS("height", "30px");
+  await expect(menu).toHaveCSS("border-bottom-width", "2px");
+  for (const edge of ["top", "left", "right"]) {
+    await expect(menu).toHaveCSS(`border-${edge}-width`, "0px");
+  }
+  for (const [width, height] of [[900, 700], [600, 450]]) {
+    await page.setViewportSize({ width, height });
+    await expect(page.locator(".data-area")).toHaveCSS("margin", "2px");
+    await expect.poll(() => page.locator(".data-area").boundingBox()).toEqual({
+      x: 2, y: 32, width: width - 4, height: height - 34,
+    });
+  }
+  const panelBefore = await page.getByRole("region", { name: "Data Panel" }).boundingBox();
+  for (const [name, item] of [
+    ["Cycling Performance", "About Cycling Performance Assistant"],
+    ["View", "Data Area Grid"],
+  ]) {
+    await page.getByRole("menuitem", { name, exact: true }).click();
+    const dropdown = page.getByRole("menu");
+    const role = name === "View" ? "menuitemcheckbox" : "menuitem";
+    await expect(dropdown.getByRole(role)).toHaveCount(1);
+    if (name === "View") {
+      await expect(dropdown.getByRole(role)).toHaveAttribute("aria-checked", "false");
+    }
+    await expect(dropdown).toHaveCSS("border-radius", "5.6px");
+    await dropdown.getByRole(role, { name: item }).click();
+    if (name === "Cycling Performance") {
+      const dialog = page.getByRole("dialog", { name: "Cycling Performance Assistant" });
+      await expect(dialog).toHaveAttribute("aria-modal", "true");
+      await expect(dialog.getByText(/Explore your cycling activities from local FIT files/)).toBeVisible();
+      await expect(dialog.getByText("Created by Eugenio Hidalgo")).toBeVisible();
+      await expect(dialog.getByText("ugeHidalgo@gmail.com")).toBeVisible();
+      await expect(page.locator(".activity-screen__content")).toHaveAttribute("inert", "");
+      const close = dialog.getByRole("button", { name: "Close" });
+      await expect(close).toHaveText("");
+      await expect(close.locator("svg")).toBeVisible();
+      const dialogBox = await dialog.boundingBox();
+      const closeBox = await close.boundingBox();
+      if (!dialogBox || !closeBox) throw new Error("Missing About dialog or close icon");
+      expect(closeBox.y - dialogBox.y).toBeLessThanOrEqual(10);
+      expect(dialogBox.x + dialogBox.width - closeBox.x - closeBox.width).toBeLessThanOrEqual(10);
+      await expect(close).toBeFocused();
+      await page.keyboard.press("Tab");
+      await expect(close).toBeFocused();
+      await close.click();
+      await expect(page.getByRole("menuitem", { name, exact: true })).toBeFocused();
+      await expect(page.locator(".activity-screen__content")).not.toHaveAttribute("inert", "");
+    }
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    expect(await page.getByRole("region", { name: "Data Panel" }).boundingBox()).toEqual(panelBefore);
+  }
+  const area = page.locator(".data-area");
+  await expect(area).toHaveCSS("background-size", "50px 50px");
+  await expect(area).toHaveCSS("background-image", /radial-gradient/);
+  await page.setViewportSize({ width: 900, height: 700 });
+  await expect(area).toHaveCSS("background-size", "50px 50px");
+  await page.getByRole("menuitem", { name: "View", exact: true }).click();
+  const gridItem = page.getByRole("menuitemcheckbox", { name: "Data Area Grid" });
+  await expect(gridItem).toHaveAttribute("aria-checked", "true");
+  await expect(gridItem.locator("svg")).toBeVisible();
+  await gridItem.click();
+  await expect(area).toHaveCSS("background-image", "none");
+  await page.getByRole("menuitem", { name: "View", exact: true }).click();
+  await expect(gridItem).toHaveAttribute("aria-checked", "false");
+  await expect(gridItem.locator("svg")).toBeHidden();
+  await page.keyboard.press("Escape");
+  await page.getByRole("menuitem", { name: "View", exact: true }).click();
+  await gridItem.click();
+  await page.reload();
+  await expect(area).toHaveCSS("background-image", "none");
+});
+
 test("shows the compact panel layout and accessible icon-only options button", async ({
   page,
 }) => {
@@ -74,6 +152,7 @@ test("shows the compact panel layout and accessible icon-only options button", a
   if (!optionsBox || !iconBox) throw new Error("Missing options panel or icon");
   expect(iconBox.x - optionsBox.x).toBeLessThan(12);
   await expect(button).toHaveCSS("border-top-color", "rgba(0, 0, 0, 0)");
+  await page.keyboard.press("Tab");
   await page.keyboard.press("Tab");
   await page.keyboard.press("Tab");
   await expect(button).toBeFocused();
@@ -376,8 +455,8 @@ test("renders missing-speed and recorded-pause gaps in the chart", async ({
     page,
     panelBefore.x + panelBefore.width - 2,
     panelBefore.y + panelBefore.height - 2,
-    -1000,
-    -1000,
+    -2000,
+    -2000,
   );
   await warning.hover();
   const panelMinimum = await panel.boundingBox();

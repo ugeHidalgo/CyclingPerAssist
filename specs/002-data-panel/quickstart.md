@@ -44,6 +44,31 @@ Do not use `docker compose down -v` when validating persistence; that removes th
 
 ## Acceptance scenarios
 
+### Workspace menu scenario (T040)
+
+Verify the "Area Data Title" panel above the Data Area is 30 CSS
+pixels high including its border. It must have only a bottom border matching the Data Panels'
+2-CSS-pixel inset-looking style, with no top or side borders. It contains a horizontal menu
+with "Cycling Performance" followed by "View". Open each using the pointer and keyboard:
+the first dropdown must contain only "About Cycling Performance Assistant", and the second only
+"Data Area Grid". Both must match the Options menu's rounded corners, compact rows, and contained
+focus highlight. About must open a modal popup with the application title, a brief description,
+and the author name and email at the bottom. Verify the workspace is blocked, focus starts on
+the icon-only X in the top-right corner (accessible name "Close") and stays inside with Tab/Shift+Tab.
+Verify the X or Escape dismisses it and restores focus
+to the Cycling Performance menu trigger without changing panel geometry or the grid state.
+Data Area Grid starts unchecked: select it and verify a check mark appears when reopening the menu,
+and a dot grid appears behind the panels with 50 px horizontal and vertical spacing.
+Select it again to remove the check and grid. Verify keyboard activation works, panel geometry
+does not change, and reloading starts with the grid disabled. Check panel movement, resizing,
+clipping, and file-picker blocking still work, including blocking the new top panel.
+Verify the large "Cycling Performance Assistant" heading is absent and there are no outer
+workspace margins or padding. The top bar must span the viewport width, and the Data Area must
+use the remaining space below the 30-pixel bar with a 2 px margin on all four sides, including after
+viewport resizing.
+
+### Other feature scenarios
+
 1. **First use**: Open `http://127.0.0.1:8080/`. With no database row, verify one Data Panel at
    the default position and dimensions. Verify the API returns 404 for the unsaved setup and
    that opening the app does not create a row.
