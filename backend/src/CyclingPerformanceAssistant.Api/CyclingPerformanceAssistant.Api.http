@@ -4,3 +4,41 @@ GET {{CyclingPerformanceAssistant.Api_HostAddress}}/weatherforecast/
 Accept: application/json
 
 ###
+
+GET {{CyclingPerformanceAssistant.Api_HostAddress}}/api/v1/panel-setup
+Accept: application/json
+
+### Confirmed metadata-only save
+PUT {{CyclingPerformanceAssistant.Api_HostAddress}}/api/v1/panel-setup
+Content-Type: application/json
+
+{
+  "title": "Morning ride",
+  "x": 0,
+  "y": 0,
+  "width": 640,
+  "height": 320,
+  "source": null
+}
+
+### Invalid geometry returns 400 without replacing the saved setup
+PUT {{CyclingPerformanceAssistant.Api_HostAddress}}/api/v1/panel-setup
+Content-Type: application/json
+
+{
+  "title": "",
+  "x": -1,
+  "y": 0,
+  "width": 199,
+  "height": 320,
+  "source": null
+}
+
+###
+GET {{CyclingPerformanceAssistant.Api_HostAddress}}/health/live
+
+###
+GET {{CyclingPerformanceAssistant.Api_HostAddress}}/health/ready
+
+### Development OpenAPI
+GET {{CyclingPerformanceAssistant.Api_HostAddress}}/openapi/v1.json

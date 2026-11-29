@@ -2,10 +2,14 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ActivityScreen } from "../../src/app/ActivityScreen.tsx";
 
-afterEach(cleanup);
+beforeEach(() => vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 404 }))));
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 async function loadFixture(name: string): Promise<File> {
   const bytes = await readFile(resolve(process.cwd(), "tests/fixtures", name));

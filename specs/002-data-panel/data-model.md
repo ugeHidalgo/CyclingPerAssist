@@ -44,7 +44,10 @@ metadata intact.
 On startup, the client retrieves the handle and checks read permission. It reads the file only
 when permission is already granted. A permission state that requires user activation is treated
 as unavailable at startup; the panel shows its saved filename and warning rather than prompting
-automatically. On browsers without the File System Access API, a regular file input supports
+automatically. When the stored handle supports requesting permission, "Reload activity" requests
+read access directly from a user click and loads the saved file if granted. Denial or read failure
+shows an actionable error; the user may retry or select the file again. This recovery changes no
+saved metadata and does not mark the panel dirty. On browsers without the File System Access API, a regular file input supports
 the current session but not guaranteed source restoration.
 
 ## Client-only panel state
@@ -54,7 +57,7 @@ and source availability in memory. Dirty state compares persisted fields only (t
 filename, and optional handle ID); loading state and chart telemetry are not persisted.
 
 The unavailable-source presentation is a runtime state, not a database update: keep the
-confirmed setup unchanged, show its filename and warning, and render the title and chart blank as
+confirmed setup unchanged, show its saved title, filename and warning, and render only the chart blank as
 required. A failed replacement retains the last successfully loaded activity and source.
 
 ## Save and restore lifecycle
@@ -69,7 +72,8 @@ required. A failed replacement retains the last successfully loaded activity and
    previous server setup unchanged.
 5. **Restore**: read the saved setup from the API, then look up its optional handle ID in
    IndexedDB. If the file and permission are available, load it through the existing FIT
-   adapter. Otherwise, show the saved filename and unavailable warning with a blank chart.
+   adapter. Otherwise, show the saved title, filename and unavailable warning with a blank chart;
+   offer "Reload activity" when the existing local reference can request read permission.
 
 ## Existing domain model
 

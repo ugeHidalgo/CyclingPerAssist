@@ -2,6 +2,39 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { expect, test } from "@playwright/test";
 
+test.beforeEach(async ({ page }) => {
+  await page.route("**/api/v1/panel-setup", (route) => route.fulfill({ status: 404 }));
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "showOpenFilePicker", { configurable: true, value: undefined });
+  });
+});
+
+test("supports native cancel and confirm when closing with unsaved panel changes", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Options" }).click();
+  await page.getByRole("menuitem", { name: "Edit title" }).click();
+  const title = page.getByRole("textbox", { name: "Data panel title" });
+  await title.fill("Unsaved title");
+  await title.press("Tab");
+
+  const firstPrompt = page.waitForEvent("dialog");
+  await page.close({ runBeforeUnload: true });
+  const cancelled = await firstPrompt;
+  expect(cancelled.type()).toBe("beforeunload");
+  await cancelled.dismiss();
+  expect(page.isClosed()).toBe(false);
+  await expect(page.getByText("Unsaved title", { exact: true })).toBeVisible();
+
+  const secondPrompt = page.waitForEvent("dialog");
+  const closed = page.waitForEvent("close");
+  await page.close({ runBeforeUnload: true });
+  const confirmed = await secondPrompt;
+  expect(confirmed.type()).toBe("beforeunload");
+  await confirmed.accept();
+  await closed;
+  expect(page.isClosed()).toBe(true);
+});
+
 async function fixture(name: string): Promise<Buffer> {
   return readFile(resolve(process.cwd(), "tests/fixtures", name));
 }

@@ -17,9 +17,11 @@ const errorMessages: Record<ActivityImportErrorKind, string> = {
 interface ImportErrorProps {
   error: Error;
   onDismiss: () => void;
+  title?: string;
+  message?: string;
 }
 
-export function ImportError({ error, onDismiss }: ImportErrorProps) {
+export function ImportError({ error, onDismiss, title = "Activity import failed", message }: ImportErrorProps) {
   const dismissButtonRef = useRef<HTMLButtonElement>(null);
   const previouslyFocusedRef = useRef<HTMLElement | null>(null);
   const kind =
@@ -59,9 +61,9 @@ export function ImportError({ error, onDismiss }: ImportErrorProps) {
         onKeyDown={handleKeyDown}
         role="alertdialog"
       >
-        <h2 id="import-error-title">Activity import failed</h2>
+        <h2 id="import-error-title">{title}</h2>
         <p className="import-error" id="import-error-message">
-          {errorMessages[kind]}
+          {message ?? errorMessages[kind]}
         </p>
         <button
           className="import-error-dialog__dismiss"
