@@ -69,6 +69,8 @@ Do not use `docker compose down -v` when validating persistence; that removes th
    icon, has no visible border until hovered, and retains visible keyboard focus.
    Verify no duplicate filename or chart title appears above the graph, while the Options Panel
    shows only the filename without a "Selected file" label and the chart has an accessible name.
+   The speed line should have no point markers; missing-speed and recorded-pause gaps must remain
+   unconnected.
    Verify the options icon sits close to the panel's left edge.
    Verify the options menu has slightly rounded corners and compact rows (minimum height 2.3125 rem,
    vertical padding 0.43125 rem). Navigate with arrow keys, Home and End; the focused option must

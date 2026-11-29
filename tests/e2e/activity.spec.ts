@@ -277,6 +277,8 @@ test("loads a FIT activity and renders the labeled speed chart", async ({
   await expect(page.getByText("Elapsed time (minutes)")).toBeVisible();
   await expect(page.getByText("Speed (km/h)")).toBeVisible();
   await expect(page.locator(".speed-chart svg")).toBeVisible();
+  await expect(page.locator(".speed-chart .recharts-line-curve")).toBeVisible();
+  await expect(page.locator(".speed-chart .recharts-line-dots")).toHaveCount(0);
 });
 
 test("renders missing-speed and recorded-pause gaps in the chart", async ({
