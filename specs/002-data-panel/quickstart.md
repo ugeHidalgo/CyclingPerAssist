@@ -42,11 +42,11 @@ docker compose down
 
 Do not use `docker compose down -v` when validating persistence; that removes the named volume.
 
-### US3 test-first coverage (T022-T025)
+### US3 persistence implementation (T022-T034)
 
-These tasks add tests only. Do not expect the persistence suites to pass until the US3
-implementation tasks are complete. There are no skipped tests or placeholder production
-implementations hiding the missing behavior.
+T022-T025 established failing tests before implementation. T026-T034 now provide PostgreSQL
+migrations and atomic upserts, the same-origin metadata client, authorized local-handle restore,
+confirmed Save, recovery and native close confirmation. No tests are skipped.
 
 Run the scoped suites from the repository root:
 
@@ -56,6 +56,7 @@ dotnet test backend/tests/CyclingPerformanceAssistant.Api.Tests/CyclingPerforman
 npx vitest run tests/unit/panelSetupApi.test.ts tests/integration/panelSetupPersistence.test.tsx
 npm run build
 npx playwright test tests/e2e/privacy.spec.ts --project=chromium
+npx playwright test tests/e2e/activity.spec.ts tests/e2e/privacy.spec.ts --project=chromium
 ```
 
 The .NET tests use xUnit v2/VSTest and require Docker. Their fixture starts a separate
@@ -65,13 +66,15 @@ volume, and removes the test container at teardown. It does not modify the runni
 database. API writes, SQL constraints, migration startup and locked concurrent upserts are
 tested against the real database rather than EF's in-memory provider.
 
-Frontend tests define the forthcoming client methods `getPanelSetup()` and
+Frontend tests exercise the client methods `getPanelSetup()` and
 `savePanelSetup(PanelSetup)` and the domain helper `isPanelSetupDirty(current, lastSaved)`.
-Pending modules are imported at runtime: missing implementations are explicit test failures,
-not TypeScript build failures. Restore cases include granted, missing, denied, prompt-required,
+Restore cases include granted, missing, denied, prompt-required,
 unsupported, session-only and deleted-file sources; page load must never request permission.
 Save tests cover confirmation, decline, failure/retry, metadata-only payloads and dirty-state
-clearing after the committed response.
+clearing after the committed response. Local storage failure keeps the valid chart and pending
+handle in memory; Save retries storage before sending metadata. Identifier-generation failure
+is also retryable, and an API failure does not discard an identifier already stored locally.
+Save and error dialogs render outside the inert workspace and remain keyboard-operable.
 
 Browser tests run against the existing Compose stack and inspect its logs. The privacy
 gate allows only same-origin setup GET/PUT metadata and browser-local native file handles;
@@ -79,18 +82,28 @@ it rejects extra fields, raw/base64 activity bytes, telemetry, handle objects in
 absolute source paths, external requests and sensitive log output. All negative network
 probes are intercepted without reaching an external server. The native-handle scenario
 creates an authorized synthetic source in browser OPFS and removes it in cleanup.
+It confirms Save and reloads to verify restoration through the real IndexedDB handle without
+a permission prompt. Activity regressions explicitly use the session-only picker and mock an
+absent setup so tests never overwrite or depend on the application database. Chromium also
+checks both native `beforeunload` choices: cancel retains the dirty tab; confirm closes it.
 
-Validation on 2026-11-29:
+Implementation validation on 2026-11-29:
 
 | Check | Result | Reason |
 | --- | --- | --- |
-| TypeScript and production build | PASS | Test additions preserve the production build. |
-| T022/T023 (.NET) | 1 passed, 44 failed, 0 skipped | Setup PUT is absent (405); startup migrations are absent. |
-| T024 (Vitest) | 29 failed, 0 skipped | API client and dirty helper are absent; UI does not restore/save setup. |
-| T025 (Chromium) | 3 passed, 1 failed, 0 skipped | Existing privacy/read-recovery and negative probes pass; picker selection does not yet persist a native handle. |
+| TypeScript and production build | PASS | `npm run build`; Vite still reports a bundle larger than 500 kB. |
+| API/PostgreSQL scoped suites | 46 passed, 0 skipped | Includes schema constraints, concurrent commits, database failures, readiness and Development OpenAPI. |
+| Frontend unit/integration suite | 88 passed, 0 skipped | `npm test`, including local-handle and API failure/retry cases. |
+| Activity/privacy Chromium suites | 28 passed, 0 skipped | Includes native handle Save/reload and native close cancel/confirm. |
+| Compose configuration and rebuilt stack | PASS | `docker compose config -q`; container healthy; `/health/ready` and `/` return 200. |
 
-These red results are the baseline for implementing the remaining tasks, not a successful
-US3 end-to-end validation.
+The initial red baseline was 1/45 passing backend tests, 0/29 client/UI tests, and 3/4 privacy
+scenarios. The results above validate T026-T034; Phase 6 tasks T035-T037 remain pending.
+The OpenAPI document is exposed at `/openapi/v1.json` only in Development.
+
+Title/source recovery follow-up: the scoped persistence UI suite passes 18 tests and the
+privacy Chromium suite passes 5 tests, including saved-title retention, automatic chart restore
+and permission recovery from an active user click. The production build and rebuilt stack pass.
 
 ## Acceptance scenarios
 
@@ -163,7 +176,13 @@ viewport resizing.
    `docker compose restart`, then reopen the app. Verify setup fields survive. With a valid,
    previously granted browser permission, the handle restores the activity. Revoke permission,
    remove the local handle, or use a browser without persistent handles and verify the saved
-   filename, unavailable warning, blank title, and blank chart.
+   title and filename, unavailable warning, and blank chart. Reloading must keep the saved title
+   visible even when the local source cannot be restored. If the local handle exists but the
+   browser requires renewed permission, click "Reload activity" and allow read access; verify
+   the graph loads without selecting the file again, changing metadata, or marking the setup
+   dirty. Decline access and verify an actionable error and retry. No permission prompt should
+   occur automatically during page load. If no handle exists, select the source again using
+   the Options menu.
 7. **Save failure and retry**: Use an API test double or database-failure test to make the setup
    write fail. Verify the previous database row is unchanged, current values remain visible and
    dirty, an actionable error is shown, and retry succeeds after the failure is removed.

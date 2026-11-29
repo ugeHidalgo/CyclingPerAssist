@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Microsoft.AspNetCore.Hosting;
 
 namespace CyclingPerformanceAssistant.Api.Tests;
 
@@ -157,6 +158,8 @@ public sealed class PanelSetupApiTests(PanelSetupPostgresFixture postgres)
         await host.SetDatabaseAvailableAsync(false);
         try
         {
+            Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/health/live")).StatusCode);
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, (await client.GetAsync("/health/ready")).StatusCode);
             var response = method == "GET"
                 ? await client.GetAsync(Endpoint)
                 : await client.PutAsJsonAsync(Endpoint, ValidWrite("Must not commit"));
@@ -170,5 +173,21 @@ public sealed class PanelSetupApiTests(PanelSetupPostgresFixture postgres)
             await host.SetDatabaseAvailableAsync(true);
         }
         Assert.Equal(saved.ToString(), (await ReadCommittedAsync(await client.GetAsync(Endpoint))).ToString());
+    }
+
+    [Fact]
+    public async Task DevelopmentOpenApiDocumentsSetupAndHealthEndpoints()
+    {
+        await using var host = await postgres.CreateHostAsync();
+        await using var development = host.WithWebHostBuilder(builder => builder.UseEnvironment("Development"));
+        using var client = development.CreateClient();
+        var response = await client.GetAsync("/openapi/v1.json");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var document = await response.Content.ReadFromJsonAsync<JsonElement>();
+        var paths = document.GetProperty("paths");
+        Assert.True(paths.GetProperty(Endpoint).TryGetProperty("get", out _));
+        Assert.True(paths.GetProperty(Endpoint).TryGetProperty("put", out _));
+        Assert.True(paths.TryGetProperty("/health/live", out _));
+        Assert.True(paths.TryGetProperty("/health/ready", out _));
     }
 }

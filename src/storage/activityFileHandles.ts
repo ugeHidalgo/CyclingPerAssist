@@ -5,7 +5,7 @@ export interface ActivityFileHandleStoreError extends Error {
 export function supportsPersistentActivityFileHandles(): boolean {
   return (
     typeof window !== "undefined" &&
-    "showOpenFilePicker" in window &&
+    typeof window.showOpenFilePicker === "function" &&
     typeof window.indexedDB !== "undefined"
   );
 }
@@ -14,7 +14,14 @@ export function createActivityHandleId(): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
     return crypto.randomUUID();
   }
-  return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  if (typeof crypto === "undefined" || typeof crypto.getRandomValues !== "function") {
+    throw new Error("The browser cannot generate a secure activity handle identifier.");
+  }
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
 function openDatabase(): Promise<IDBDatabase> {
@@ -40,13 +47,16 @@ export async function storeActivityFileHandle(
 
   try {
     const database = await openDatabase();
-    await new Promise<void>((resolve, reject) => {
-      const transaction = database.transaction("activity-file-handles", "readwrite");
-      transaction.objectStore("activity-file-handles").put(handle, handleId);
-      transaction.oncomplete = () => resolve();
-      transaction.onerror = () => reject(transaction.error);
-    });
-    database.close();
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const transaction = database.transaction("activity-file-handles", "readwrite");
+        transaction.objectStore("activity-file-handles").put(handle, handleId);
+        transaction.oncomplete = () => resolve();
+        transaction.onerror = transaction.onabort = () => reject(transaction.error);
+      });
+    } finally {
+      database.close();
+    }
   } catch (error) {
     throw Object.assign(
       new Error("The browser-local file handle could not be stored.", {
@@ -79,4 +89,26 @@ export async function removeActivityFileHandle(handleId: string): Promise<void> 
     transaction.onerror = () => reject(transaction.error);
   });
   database.close();
+}
+declare global {
+  interface Window {
+    showOpenFilePicker?: () => Promise<FileSystemFileHandle[]>;
+  }
+}
+
+export interface AuthorizedActivityFileHandle extends FileSystemFileHandle {
+  queryPermission(options: { mode: "read" }): Promise<PermissionState>;
+}
+
+export function canCheckActivityReadPermission(handle: FileSystemFileHandle): handle is AuthorizedActivityFileHandle {
+  return "queryPermission" in handle && typeof handle.queryPermission === "function";
+}
+
+export interface RequestableActivityFileHandle extends AuthorizedActivityFileHandle {
+  requestPermission(options: { mode: "read" }): Promise<PermissionState>;
+}
+
+export function canRequestActivityReadPermission(handle: FileSystemFileHandle): handle is RequestableActivityFileHandle {
+  return canCheckActivityReadPermission(handle) &&
+    "requestPermission" in handle && typeof handle.requestPermission === "function";
 }

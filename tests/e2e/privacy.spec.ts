@@ -221,6 +221,7 @@ test("keeps activity data out of network requests, persistent storage, and logs"
 
   assertPrivateLogs(consoleMessages, since, filename, fixtureBytes);
 
+  page.once("dialog", (dialog) => dialog.accept());
   await page.reload();
   await expect(page.getByText("No file selected")).toBeVisible();
   await expect(
@@ -290,6 +291,32 @@ test("saves only same-origin setup metadata while keeping the native file handle
     await expect.poll(() => requests.filter((request) => request.method() === "PUT").length).toBe(1);
     const write = requests.find((request) => request.method() === "PUT")!;
     expect(write.postDataJSON().source).toEqual({ fileName, handleId: store.keys[0] });
+    await expect(dialog).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByRole("figure", { name: `Speed over elapsed time: ${fileName}` })).toBeVisible();
+    await expect(page.locator(".options-panel__filename")).toHaveText(fileName);
+    await page.addInitScript(() => {
+      let permissionRequests = 0;
+      Object.defineProperty(window, "permissionRequestCount", { get: () => permissionRequests });
+      Object.defineProperty(FileSystemFileHandle.prototype, "queryPermission", {
+        configurable: true, value: async () => "prompt",
+      });
+      Object.defineProperty(FileSystemFileHandle.prototype, "requestPermission", {
+        configurable: true, value: async () => {
+          permissionRequests++;
+          if (!navigator.userActivation.isActive) throw new DOMException("A click is required", "SecurityError");
+          return "granted";
+        },
+      });
+    });
+    await page.reload();
+    await expect(page.getByRole("button", { name: "Reload activity" })).toBeVisible();
+    expect(await page.evaluate(() => Reflect.get(window, "permissionRequestCount"))).toBe(0);
+    await expect(page.locator("figure.speed-chart")).toHaveCount(0);
+    await page.getByRole("button", { name: "Reload activity" }).click();
+    await expect(page.getByRole("figure", { name: `Speed over elapsed time: ${fileName}` })).toBeVisible();
+    expect(await page.evaluate(() => Reflect.get(window, "permissionRequestCount"))).toBe(1);
+    expect(requests.filter((request) => request.method() === "PUT")).toHaveLength(1);
     assertPrivateRequests(requests, new URL(page.url()).origin, bytes);
     assertPrivateLogs(logs, since, fileName, bytes);
     expect(await page.context().cookies()).toHaveLength(0);
@@ -299,6 +326,27 @@ test("saves only same-origin setup metadata while keeping the native file handle
       await directory.removeEntry(name);
     }, fileName);
   }
+});
+
+test("keeps the saved title visible after reload when the local source is unavailable", async ({ page }) => {
+  const writes: Request[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "PUT") writes.push(request);
+  });
+  await page.route(`**${setupPath}`, (route) => route.fulfill({ json: {
+    id: "eb31099b-1c01-4739-8414-371166d52a48", ownerId: "default",
+    title: "Saved panel title", x: 0, y: 0, width: 500, height: 260,
+    source: { fileName: "unavailable-activity.fit", handleId: "d30a23ec-98fd-4a0a-bd9a-78b327702a70" },
+  } }));
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Saved panel title" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Activity warnings" })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Saved panel title" })).toBeVisible();
+  await expect(page.locator(".options-panel__filename")).toHaveText("unavailable-activity.fit");
+  await expect(page.getByRole("button", { name: "Activity warnings" })).toBeVisible();
+  await expect(page.locator("figure.speed-chart")).toHaveCount(0);
+  expect(writes).toHaveLength(0);
 });
 
 test("reports recoverable read failures without losing a prior activity", async ({

@@ -59,6 +59,7 @@ beforeEach(() => {
   vi.mocked(parseFitActivity).mockReset();
   localStorage.clear();
   sessionStorage.clear();
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 404 })));
 });
 
 afterEach(() => {
@@ -136,7 +137,7 @@ describe("activity loading screen", () => {
   it("keeps activity data local and does not persist it", async () => {
     const user = userEvent.setup();
     const file = await loadActivityFile("valid-activity.fit");
-    const fetchMock = vi.fn();
+    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 404 }));
     const xhrSend = vi.spyOn(XMLHttpRequest.prototype, "send");
     const storageWrite = vi.spyOn(Storage.prototype, "setItem");
     vi.stubGlobal("fetch", fetchMock);
@@ -146,7 +147,9 @@ describe("activity loading screen", () => {
     await user.upload(screen.getByLabelText("Activity file"), file);
     expect(await screen.findByRole("img", { name: `Speed chart for ${file.name}` })).toBeInTheDocument();
 
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0][0]).toBe("/api/v1/panel-setup");
+    expect(fetchMock.mock.calls[0][1]?.body).toBeUndefined();
     expect(xhrSend).not.toHaveBeenCalled();
     expect(storageWrite).not.toHaveBeenCalled();
     expect(localStorage.length).toBe(0);

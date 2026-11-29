@@ -32,13 +32,27 @@ export interface PanelSetup {
   readonly source: PanelSource;
 }
 
+export interface SavedPanelSetup extends PanelSetup {
+  readonly id: string;
+  readonly ownerId: "default";
+}
+
+export function isPanelSetupDirty(current: PanelSetup, saved: PanelSetup | null): boolean {
+  return saved === null ||
+    current.title !== saved.title ||
+    current.xPx !== saved.xPx || current.yPx !== saved.yPx ||
+    current.widthPx !== saved.widthPx || current.heightPx !== saved.heightPx ||
+    current.source.fileName !== saved.source.fileName ||
+    current.source.handleId !== saved.source.handleId;
+}
+
 export function createDefaultPanelSetup(dataArea: DataAreaSize): PanelSetup {
   return {
     title: "",
     xPx: 0,
     yPx: 0,
-    widthPx: Math.max(dataArea.widthPx, MIN_PANEL_SIZE_PX),
-    heightPx: Math.max(dataArea.heightPx / 2, MIN_PANEL_SIZE_PX),
+    widthPx: Math.max(Math.floor(dataArea.widthPx), MIN_PANEL_SIZE_PX),
+    heightPx: Math.max(Math.floor(dataArea.heightPx / 2), MIN_PANEL_SIZE_PX),
     source: { handleId: null, fileName: null },
   };
 }

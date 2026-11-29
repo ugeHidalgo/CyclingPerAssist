@@ -6,10 +6,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ActivityScreen } from "../../src/app/ActivityScreen.tsx";
 import { parseFitActivity } from "../../src/adapters/fitActivity.ts";
 import type { SelectedActivity } from "../../src/domain/activity.ts";
-import { getActivityFileHandle, supportsPersistentActivityFileHandles } from "../../src/storage/activityFileHandles.ts";
+import {
+  createActivityHandleId, getActivityFileHandle, storeActivityFileHandle, supportsPersistentActivityFileHandles,
+} from "../../src/storage/activityFileHandles.ts";
 
 vi.mock("../../src/adapters/fitActivity.ts", () => ({ parseFitActivity: vi.fn() }));
-vi.mock("../../src/storage/activityFileHandles.ts", () => ({
+vi.mock("../../src/storage/activityFileHandles.ts", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../../src/storage/activityFileHandles.ts")>(),
   supportsPersistentActivityFileHandles: vi.fn(),
   getActivityFileHandle: vi.fn(),
   storeActivityFileHandle: vi.fn(),
@@ -83,8 +86,10 @@ beforeEach(() => {
   vi.resetAllMocks();
   vi.stubGlobal("fetch", fetchMock);
   vi.mocked(supportsPersistentActivityFileHandles).mockReturnValue(true);
+  vi.mocked(createActivityHandleId).mockReturnValue(saved.source.handleId);
   vi.mocked(getActivityFileHandle).mockResolvedValue(handle());
   queryPermission.mockResolvedValue("granted");
+  requestPermission.mockResolvedValue("granted");
   getFile.mockImplementation(activityFile);
   vi.mocked(parseFitActivity).mockResolvedValue({
     fileName: saved.source.fileName, startTime: new Date("2024-01-01T00:00:00Z"),
@@ -125,7 +130,7 @@ describe("panel setup persistence (T024)", () => {
   });
 
   it.each(["missing", "denied", "prompt", "unsupported", "session-only", "deleted-file"])(
-    "preserves saved metadata with a blank title/chart when the source is %s", async (reason) => {
+    "preserves the saved title and metadata with a blank chart when the source is %s", async (reason) => {
       if (reason === "missing") vi.mocked(getActivityFileHandle).mockResolvedValue(null);
       if (reason === "denied" || reason === "prompt") queryPermission.mockResolvedValue(reason);
       if (reason === "unsupported") vi.mocked(supportsPersistentActivityFileHandles).mockReturnValue(false);
@@ -135,7 +140,7 @@ describe("panel setup persistence (T024)", () => {
       if (reason === "deleted-file") getFile.mockRejectedValue(new DOMException("File missing", "NotFoundError"));
       render(<ActivityScreen />);
       expect(await screen.findByText(saved.source.fileName, { exact: true })).toBeInTheDocument();
-      expect(screen.queryByRole("heading", { name: saved.title })).not.toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: saved.title })).toBeInTheDocument();
       expect(screen.queryByRole("img")).not.toBeInTheDocument();
       expect(screen.getByRole("region", { name: "Data Panel" })).toHaveStyle({
         top: "20px", width: "500px", height: "260px",
@@ -158,6 +163,43 @@ describe("panel setup persistence (T024)", () => {
     expect(error).toHaveTextContent(/setup|unavailable|retry/i);
     expect(getActivityFileHandle).not.toHaveBeenCalled();
     expect(putCalls()).toHaveLength(0);
+  });
+
+  it("reloads the saved activity after a user grants read permission without changing saved metadata", async () => {
+    const user = userEvent.setup();
+    queryPermission.mockResolvedValue("prompt");
+    render(<ActivityScreen />);
+    const reload = await screen.findByRole("button", { name: "Reload activity" });
+    expect(requestPermission).not.toHaveBeenCalled();
+    expect(getFile).not.toHaveBeenCalled();
+    await user.click(reload);
+    await screen.findByRole("img", { name: `Speed chart for ${saved.source.fileName}` });
+    expect(requestPermission).toHaveBeenCalledWith({ mode: "read" });
+    expect(getFile).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("heading", { name: saved.title })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Reload activity" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Options" })).toHaveFocus();
+    expect(putCalls()).toHaveLength(0);
+    expect(closingIsBlocked()).toBe(false);
+  });
+
+  it("retains the saved title and allows retry when read authorization is declined", async () => {
+    const user = userEvent.setup();
+    queryPermission.mockResolvedValue("prompt");
+    requestPermission.mockResolvedValueOnce("denied").mockResolvedValueOnce("granted");
+    render(<ActivityScreen />);
+    await user.click(await screen.findByRole("button", { name: "Reload activity" }));
+    const error = await screen.findByRole("alertdialog");
+    expect(error).toHaveTextContent(/allow access and retry/i);
+    expect(screen.getByRole("heading", { name: saved.title })).toBeInTheDocument();
+    expect(screen.queryByRole("img")).not.toBeInTheDocument();
+    expect(getFile).not.toHaveBeenCalled();
+    expect(putCalls()).toHaveLength(0);
+    expect(closingIsBlocked()).toBe(false);
+    await user.click(within(error).getByRole("button", { name: "Dismiss" }));
+    await user.click(screen.getByRole("button", { name: "Reload activity" }));
+    await screen.findByRole("img", { name: `Speed chart for ${saved.source.fileName}` });
+    expect(requestPermission).toHaveBeenCalledTimes(2);
   });
 
   it("declines Save without a write, keeps unsaved values and chart, and ends title editing", async () => {
@@ -237,5 +279,88 @@ describe("panel setup persistence (T024)", () => {
     await user.click(screen.getByRole("menuitemcheckbox", { name: "Data Area Grid" }));
     expect(closingIsBlocked()).toBe(false);
     expect(putCalls()).toHaveLength(0);
+  });
+
+  it("blocks API writes after a local-handle storage failure and retries storage before saving", async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal("showOpenFilePicker", vi.fn().mockResolvedValue([handle()]));
+    fetchMock.mockImplementation(async (_input, init) => init?.method === "PUT"
+      ? Response.json({ ...JSON.parse(String(init.body)), id: saved.id, ownerId: "default" })
+      : new Response(null, { status: 404 }));
+    vi.mocked(storeActivityFileHandle)
+      .mockRejectedValueOnce(new DOMException("Storage full", "QuotaExceededError"))
+      .mockRejectedValueOnce(new DOMException("Storage still full", "QuotaExceededError"))
+      .mockResolvedValueOnce(undefined);
+    render(<ActivityScreen />);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    await user.click(screen.getByRole("button", { name: "Options" }));
+    await user.click(screen.getByRole("menuitem", { name: "Open file picker" }));
+    const error = await screen.findByRole("alertdialog");
+    expect(error).toHaveTextContent(/reference.*stored|retry/i);
+    expect(screen.getByRole("img", { name: `Speed chart for ${saved.source.fileName}` })).toBeInTheDocument();
+    await user.click(within(error).getByRole("button", { name: "Dismiss" }));
+    const failedSave = await chooseSave(user);
+    await user.click(within(failedSave).getByRole("button", { name: "Confirm save" }));
+    const retryError = await screen.findByRole("alertdialog");
+    expect(putCalls()).toHaveLength(0);
+    expect(closingIsBlocked()).toBe(true);
+    await user.click(within(retryError).getByRole("button", { name: "Dismiss" }));
+    const successfulSave = await chooseSave(user);
+    await user.click(within(successfulSave).getByRole("button", { name: "Confirm save" }));
+    await waitFor(() => expect(putCalls()).toHaveLength(1));
+    expect(storeActivityFileHandle).toHaveBeenCalledTimes(3);
+    expect(JSON.parse(String(putCalls()[0][1]?.body)).source).toEqual(saved.source);
+    await waitFor(() => expect(closingIsBlocked()).toBe(false));
+  });
+
+  it("retries handle identifier creation and retains the stored identifier after an API failure", async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal("showOpenFilePicker", vi.fn().mockResolvedValue([handle()]));
+    vi.mocked(createActivityHandleId).mockImplementationOnce(() => {
+      throw new Error("Identifier generation failed");
+    });
+    let writes = 0;
+    fetchMock.mockImplementation(async (_input, init) => {
+      if (init?.method !== "PUT") return new Response(null, { status: 404 });
+      if (++writes === 1) return Response.json({ title: "Save unavailable", status: 503 }, { status: 503 });
+      return Response.json({ ...JSON.parse(String(init.body)), id: saved.id, ownerId: "default" });
+    });
+    render(<ActivityScreen />);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    await user.click(screen.getByRole("button", { name: "Options" }));
+    await user.click(screen.getByRole("menuitem", { name: "Open file picker" }));
+    let error = await screen.findByRole("alertdialog");
+    expect(storeActivityFileHandle).not.toHaveBeenCalled();
+    expect(putCalls()).toHaveLength(0);
+    await user.click(within(error).getByRole("button", { name: "Dismiss" }));
+    let dialog = await chooseSave(user);
+    await user.click(within(dialog).getByRole("button", { name: "Confirm save" }));
+    error = await screen.findByRole("alertdialog");
+    expect(JSON.parse(String(putCalls()[0][1]?.body)).source).toEqual(saved.source);
+    expect(closingIsBlocked()).toBe(true);
+    await user.click(within(error).getByRole("button", { name: "Dismiss" }));
+    dialog = await chooseSave(user);
+    await user.click(within(dialog).getByRole("button", { name: "Confirm save" }));
+    await waitFor(() => expect(closingIsBlocked()).toBe(false));
+    expect(putCalls()[0][1]?.body).toBe(putCalls()[1][1]?.body);
+    expect(createActivityHandleId).toHaveBeenCalledTimes(2);
+    expect(storeActivityFileHandle).toHaveBeenCalledTimes(1);
+  });
+
+  it("surfaces a synchronous native-picker failure and removes the picker overlay", async () => {
+    const user = userEvent.setup();
+    fetchMock.mockResolvedValue(new Response(null, { status: 404 }));
+    vi.stubGlobal("showOpenFilePicker", vi.fn(() => {
+      throw new DOMException("Picker blocked", "SecurityError");
+    }));
+    render(<ActivityScreen />);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    await user.click(screen.getByRole("button", { name: "Options" }));
+    await user.click(screen.getByRole("menuitem", { name: "Open file picker" }));
+    const error = await screen.findByRole("alertdialog");
+    expect(error).toHaveTextContent(/could not be opened/i);
+    expect(screen.queryByTestId("file-picker-backdrop")).not.toBeInTheDocument();
+    await user.click(within(error).getByRole("button", { name: "Dismiss" }));
+    expect(screen.getByRole("button", { name: "Options" }).closest("[inert]")).toBeNull();
   });
 });

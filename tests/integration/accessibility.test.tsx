@@ -51,9 +51,18 @@ function contrastRatio(foreground: string, background: string): number {
 
 beforeEach(() => {
   vi.mocked(parseFitActivity).mockReset();
+  vi.stubGlobal("fetch", vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) =>
+    init?.method === "PUT"
+      ? Response.json({
+          ...JSON.parse(String(init.body)), id: "eb31099b-1c01-4739-8414-371166d52a48", ownerId: "default",
+        })
+      : new Response(null, { status: 404 })));
 });
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 describe("activity screen accessibility", () => {
   it("operates the workspace menus by keyboard and toggles the Data Area grid", async () => {

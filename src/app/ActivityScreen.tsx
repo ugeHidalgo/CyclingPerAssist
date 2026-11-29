@@ -5,6 +5,17 @@ import { ImportError } from "../components/ImportError.tsx";
 import { SpeedChart } from "../components/SpeedChart.tsx";
 import { AreaDataTitle } from "../components/AreaDataTitle.tsx";
 import { AboutDialog } from "../components/AboutDialog.tsx";
+import { SaveConfirmation } from "../components/SaveConfirmation.tsx";
+import { getPanelSetup, savePanelSetup, PanelSetupApiError } from "../services/panelSetupApi.ts";
+import {
+  canCheckActivityReadPermission,
+  canRequestActivityReadPermission,
+  createActivityHandleId,
+  getActivityFileHandle,
+  storeActivityFileHandle,
+  supportsPersistentActivityFileHandles,
+  type RequestableActivityFileHandle,
+} from "../storage/activityFileHandles.ts";
 import type { ActivityWarning } from "../domain/activity.ts";
 import { ActivityImportError } from "../domain/importError.ts";
 import {
@@ -15,6 +26,7 @@ import {
   clampPanelPosition,
   createDefaultPanelSetup,
   normalizePanelTitle,
+  isPanelSetupDirty,
   type PanelSetup,
   type PanelSourceState,
 } from "../domain/panelSetup.ts";
@@ -35,6 +47,11 @@ function describeWarning(warning: ActivityWarning): string {
   }
 
   return `Speed is missing from ${warning.count} ${recordLabel}; the chart shows a gap.`;
+}
+
+interface PendingActivityHandle {
+  id: string | null;
+  handle: FileSystemFileHandle;
 }
 
 export function ActivityScreen() {
@@ -62,6 +79,36 @@ export function ActivityScreen() {
   const [titleDraft, setTitleDraft] = useState("");
   const [gridVisible, setGridVisible] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
+  const [setupLoading, setSetupLoading] = useState(true);
+  const [setupLoaded, setSetupLoaded] = useState(false);
+  const [reloadHandle, setReloadHandle] = useState<RequestableActivityFileHandle | null>(null);
+  const [restoringActivity, setRestoringActivity] = useState(false);
+  const [lastConfirmed, setLastConfirmed] = useState<PanelSetup | null>(null);
+  const [savePrompt, setSavePrompt] = useState<PanelSetup | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [operationError, setOperationError] = useState<{
+    error: Error; title: string; message: string;
+  } | null>(null);
+  const setupRef = useRef(panelSetup);
+  setupRef.current = panelSetup;
+  const pendingHandle = useRef<PendingActivityHandle | null>(null);
+  const successfulSource = useRef<PanelSourceState>({ status: "none" });
+  const returnFocus = useRef<HTMLElement | null>(null);
+
+  function reportOperationError(title: string, cause: unknown, fallback: string) {
+    setOperationError({
+      error: cause instanceof Error ? cause : new Error(fallback, { cause }),
+      title,
+      message: cause instanceof PanelSetupApiError ? cause.message : fallback,
+    });
+  }
+
+  useEffect(() => {
+    if (!operationError && !savePrompt && !saving && !restoringActivity && returnFocus.current?.isConnected) {
+      returnFocus.current.focus();
+      returnFocus.current = null;
+    }
+  }, [operationError, savePrompt, saving, restoringActivity]);
 
   useEffect(() => {
     const handleWindowBlur = () => {
@@ -115,10 +162,114 @@ export function ActivityScreen() {
     }
   }, []);
 
-  function handleFileSelected(file: File) {
+  useEffect(() => {
+    let cancelled = false;
+    async function restore() {
+      try {
+        const saved = await getPanelSetup();
+        if (cancelled) return;
+        setSetupLoaded(true);
+        if (!saved) {
+          setLastConfirmed(setupRef.current);
+          return;
+        }
+        initializedPanel.current = true;
+        setupRef.current = saved;
+        setPanelSetup(saved);
+        setLastConfirmed(saved);
+        if (!saved.source.fileName) return;
+        const unavailable = {
+          status: "unavailable" as const, fileName: saved.source.fileName, handleId: saved.source.handleId,
+        };
+        setPanelSource(unavailable);
+        successfulSource.current = unavailable;
+        if (!saved.source.handleId || !supportsPersistentActivityFileHandles()) return;
+        try {
+          const handle = await getActivityFileHandle(saved.source.handleId);
+          if (cancelled || !handle || !canCheckActivityReadPermission(handle)) return;
+          if (canRequestActivityReadPermission(handle)) setReloadHandle(handle);
+          if (await handle.queryPermission({ mode: "read" }) !== "granted" || cancelled) return;
+          await restoreSavedActivity(handle, unavailable, () => cancelled);
+        } catch (cause) {
+          if (cancelled) return;
+          if (!(cause instanceof DOMException &&
+              (cause.name === "NotFoundError" || cause.name === "NotAllowedError"))) {
+            reportOperationError("Saved activity unavailable", cause,
+              "The saved activity or browser-local reference could not be read. Select the file again.");
+          }
+        }
+      } catch (cause) {
+        if (!cancelled) {
+          setLastConfirmed(setupRef.current);
+          reportOperationError("Panel setup could not be loaded", cause, "The saved setup could not be loaded. Please reload to retry.");
+        }
+      } finally {
+        if (!cancelled) setSetupLoading(false);
+      }
+    }
+    void restore();
+    return () => { cancelled = true; };
+  }, []);
+
+  async function restoreSavedActivity(
+    handle: FileSystemFileHandle,
+    source: Extract<PanelSourceState, { status: "unavailable" }>,
+    cancelled: () => boolean,
+  ) {
+    const file = await handle.getFile();
+    const activity = await parseFitActivity(source.fileName, await file.arrayBuffer());
+    if (cancelled()) return;
+    const id = ++requestId.current;
+    dispatch({ type: "start", requestId: id });
+    dispatch({ type: "success", requestId: id, activity });
+    const available = { ...source, status: "available" as const };
+    successfulSource.current = available;
+    setPanelSource(available);
+    setReloadHandle(null);
+  }
+
+  async function handleReloadActivity() {
+    if (restoringActivity) return;
+    const handle = reloadHandle;
+    const source = panelSource;
+    if (!handle || source.status !== "unavailable") {
+      reportOperationError("Activity cannot be restored", new Error("No local source reference"),
+        "The browser-local file reference is unavailable. Select the activity file again.");
+      return;
+    }
+    returnFocus.current = dataAreaRef.current?.querySelector<HTMLButtonElement>('button[aria-label="Options"]') ?? null;
+    setRestoringActivity(true);
+    try {
+      if (await handle.requestPermission({ mode: "read" }) !== "granted") {
+        throw new Error("Read access was not granted.");
+      }
+      await restoreSavedActivity(handle, source, () => false);
+    } catch (cause) {
+      reportOperationError("Activity could not be restored", cause,
+        "Read access was not granted or the saved file could not be read. Allow access and retry, or select the file again.");
+    } finally {
+      setRestoringActivity(false);
+    }
+  }
+
+  const currentSetup = titleEditing ? { ...panelSetup, title: normalizePanelTitle(titleDraft) } : panelSetup;
+  const dirty = !setupLoading && isPanelSetupDirty(currentSetup, lastConfirmed);
+  useEffect(() => {
+    if (!dirty) return;
+    const beforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", beforeUnload);
+    return () => window.removeEventListener("beforeunload", beforeUnload);
+  }, [dirty]);
+
+  function handleFileSelected(file: File | FileSystemFileHandle, handle?: FileSystemFileHandle) {
     const currentRequestId = requestId.current + 1;
     requestId.current = currentRequestId;
-    const previousSource = panelSource;
+    const previousSource = successfulSource.current;
+    const previousPending = pendingHandle.current;
+    pendingHandle.current = null;
     setPanelSource({
       status: "available",
       handleId: null,
@@ -130,7 +281,7 @@ export function ActivityScreen() {
     }));
     dispatch({ type: "start", requestId: currentRequestId });
 
-    void importFile(file, currentRequestId, previousSource);
+    void importFile(file, currentRequestId, previousSource, handle, previousPending);
   }
 
   function handleOpenFilePicker() {
@@ -140,7 +291,28 @@ export function ActivityScreen() {
     }
 
     setFilePickerState("opening");
-    fileInput.click();
+    if (supportsPersistentActivityFileHandles() && window.showOpenFilePicker) {
+      void pickPersistentFile();
+    } else {
+      fileInput.click();
+    }
+  }
+
+  async function pickPersistentFile() {
+    try {
+      const picker = window.showOpenFilePicker;
+      if (!picker) throw new Error("The persistent activity file picker is unavailable.");
+      const [handle] = await picker.call(window);
+      setFilePickerState("closed");
+      if (!handle) throw new Error("No activity file handle was returned by the picker.");
+      handleFileSelected(handle, handle);
+    } catch (cause) {
+      if (!(cause instanceof DOMException && cause.name === "AbortError")) {
+        reportOperationError("Activity file could not be opened", cause, "The activity file could not be opened. Please select it again.");
+      }
+    } finally {
+      setFilePickerState("closed");
+    }
   }
 
   function handleFilePickerClosed() {
@@ -148,15 +320,19 @@ export function ActivityScreen() {
   }
 
   async function importFile(
-    file: File,
+    file: File | FileSystemFileHandle,
     currentRequestId: number,
     previousSource: PanelSourceState,
+    handle?: FileSystemFileHandle,
+    previousPending: PendingActivityHandle | null = null,
   ) {
     let data: ArrayBuffer;
     try {
-      data = await file.arrayBuffer();
+      const selected = "getFile" in file ? await file.getFile() : file;
+      data = await selected.arrayBuffer();
     } catch (error) {
       if (requestId.current === currentRequestId) {
+        pendingHandle.current = previousPending;
         setPanelSource(previousSource);
         setPanelSetup((current) => ({
           ...current,
@@ -179,9 +355,31 @@ export function ActivityScreen() {
 
     try {
       const activity = await parseFitActivity(file.name, data);
+      if (requestId.current !== currentRequestId) return;
       dispatch({ type: "success", requestId: currentRequestId, activity });
+      setReloadHandle(null);
+      successfulSource.current = { status: "available", fileName: file.name, handleId: null };
+      if (handle) {
+        pendingHandle.current = { id: null, handle };
+        try {
+          const id = createActivityHandleId();
+          pendingHandle.current = { id, handle };
+          const source = { status: "available" as const, fileName: file.name, handleId: id };
+          successfulSource.current = source;
+          setPanelSource(source);
+          setPanelSetup((current) => ({ ...current, source: { fileName: file.name, handleId: id } }));
+          await storeActivityFileHandle(id, handle);
+          if (pendingHandle.current?.id === id) pendingHandle.current = null;
+        } catch (cause) {
+          if (requestId.current === currentRequestId) {
+            reportOperationError("Activity reference could not be stored", cause,
+              "The activity remains available but its browser-local reference could not be stored. Choose Save to retry.");
+          }
+        }
+      }
     } catch (error) {
       if (requestId.current === currentRequestId) {
+        pendingHandle.current = previousPending;
         setPanelSource(previousSource);
         setPanelSetup((current) => ({
           ...current,
@@ -222,12 +420,64 @@ export function ActivityScreen() {
     setTitleEditing(false);
   }
 
+  function handleSave() {
+    returnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    if (!setupLoaded || state.status === "loading") {
+      reportOperationError("Panel setup cannot be saved yet", new Error("Setup not ready"),
+        "Wait for setup and activity loading to finish. If setup loading failed, reload the application to retry.");
+      return;
+    }
+    const snapshot = { ...setupRef.current, title: titleEditing ? normalizePanelTitle(titleDraft) : setupRef.current.title };
+    setPanelSetup(snapshot);
+    setTitleEditing(false);
+    setSavePrompt(snapshot);
+  }
+
+  async function confirmSave() {
+    if (!savePrompt || saving) return;
+    setSaving(true);
+    try {
+      const local = pendingHandle.current;
+      let snapshot = savePrompt;
+      if (local) {
+        const id = local.id ?? createActivityHandleId();
+        pendingHandle.current = { id, handle: local.handle };
+        snapshot = { ...snapshot, source: { ...snapshot.source, handleId: id } };
+        setPanelSetup(snapshot);
+        if (snapshot.source.fileName) {
+          successfulSource.current = {
+            status: "available", fileName: snapshot.source.fileName, handleId: id,
+          };
+          setPanelSource(successfulSource.current);
+        }
+        await storeActivityFileHandle(id, local.handle);
+        pendingHandle.current = null;
+      }
+      const committed = await savePanelSetup(snapshot);
+      setLastConfirmed(committed);
+      setPanelSetup(committed);
+      if (successfulSource.current.status === "available" && committed.source.fileName) {
+        successfulSource.current = {
+          status: "available", fileName: committed.source.fileName, handleId: committed.source.handleId,
+        };
+        setPanelSource(successfulSource.current);
+      }
+      setSavePrompt(null);
+    } catch (cause) {
+      setSavePrompt(null);
+      reportOperationError("Panel setup could not be saved", cause,
+        "The setup could not be saved. Your changes remain unsaved. Please choose Save to retry.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   return (
     <main className="activity-screen">
       <div
         className="activity-screen__content"
-        inert={aboutOpen || errorDialogVisible || filePickerState !== "closed"}
-        aria-busy={filePickerState !== "closed"}
+        inert={setupLoading || restoringActivity || !!savePrompt || !!operationError || aboutOpen || errorDialogVisible || filePickerState !== "closed"}
+        aria-busy={setupLoading || restoringActivity || saving || filePickerState !== "closed"}
       >
         <AreaDataTitle
           gridVisible={gridVisible}
@@ -244,14 +494,21 @@ export function ActivityScreen() {
             onGeometryChange={(geometry) =>
               setPanelSetup((current) => ({
                 ...current,
-                xPx: geometry.xPx,
-                yPx: geometry.yPx,
-                widthPx: geometry.widthPx,
-                heightPx: geometry.heightPx,
+                xPx: Math.round(geometry.xPx),
+                yPx: Math.round(geometry.yPx),
+                widthPx: Math.round(geometry.widthPx),
+                heightPx: Math.round(geometry.heightPx),
               }))
             }
             selectedFileName={selectedFileName}
-            warnings={activity?.warnings.map(describeWarning) ?? []}
+            warnings={[
+              ...(activity?.warnings.map(describeWarning) ?? []),
+              ...(panelSource.status === "unavailable" ? [
+                reloadHandle
+                  ? "The saved activity file is unavailable. Reload the activity to allow access, or select the file again."
+                  : "The saved activity file is unavailable. Select the file again.",
+              ] : []),
+            ]}
             fileInputRef={fileInputRef}
             onOpenFilePicker={handleOpenFilePicker}
             onFilePickerClosed={handleFilePickerClosed}
@@ -261,6 +518,11 @@ export function ActivityScreen() {
             onTitleFinishEditing={handleTitleFinishEditing}
             chart={
               <>
+                {panelSource.status === "unavailable" && reloadHandle && (
+                  <button className="activity-reload" type="button" disabled={restoringActivity} onClick={() => void handleReloadActivity()}>
+                    Reload activity
+                  </button>
+                )}
                 {state.status === "loading" && (
                   <p className="activity-loading" role="status">
                     Validating activity file...
@@ -271,10 +533,21 @@ export function ActivityScreen() {
             }
             onFileSelected={handleFileSelected}
             onEditTitle={handleEditTitle}
-            onSave={() => undefined}
+            onSave={handleSave}
           />
         </div>
       </div>
+      {setupLoading && <p className="activity-screen__setup-loading" role="status">Loading panel setup...</p>}
+      {restoringActivity && <p className="activity-screen__setup-loading" role="status">Restoring saved activity...</p>}
+      {savePrompt && <SaveConfirmation busy={saving} onConfirm={() => void confirmSave()} onDecline={() => setSavePrompt(null)} />}
+      {operationError && (
+        <ImportError
+          error={operationError.error}
+          title={operationError.title}
+          message={operationError.message}
+          onDismiss={() => setOperationError(null)}
+        />
+      )}
       {aboutOpen && <AboutDialog onClose={() => setAboutOpen(false)} />}
       {filePickerState !== "closed" && (
         <div
@@ -292,7 +565,7 @@ export function ActivityScreen() {
           <span className="activity-screen__loading-icon" aria-hidden="true" />
         </div>
       )}
-      {state.status === "error" && errorDialogVisible && (
+      {state.status === "error" && errorDialogVisible && !operationError && !savePrompt && (
         <ImportError
           error={state.error}
           onDismiss={() => setDismissedErrorRequestId(state.requestId)}

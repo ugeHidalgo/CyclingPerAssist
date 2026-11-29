@@ -94,7 +94,7 @@ specs/002-data-panel/
 
 ### Source Code (repository root)
 
-Proposed future paths; the planning workflow does not implement these files.
+Implementation paths:
 
 ```text
 src/
@@ -105,6 +105,7 @@ src/
 │   ├── AreaDataTitle.tsx
 │   ├── AboutDialog.tsx
 │   ├── DropdownMenu.tsx
+│   ├── SaveConfirmation.tsx
 │   ├── SpeedChart.tsx
 │   └── ImportError.tsx
 ├── domain/
@@ -123,6 +124,7 @@ backend/
 │       ├── Contracts/
 │       ├── Data/
 │       ├── Migrations/
+│       ├── Middleware/
 │       └── Program.cs
 └── tests/
     └── CyclingPerformanceAssistant.Api.Tests/
@@ -164,15 +166,24 @@ database. On shutdown it stops Kestrel and PostgreSQL gracefully. Publish only t
   real SQL, and use a row lock plus a waiting-writer check for deterministic commit ordering.
   Client tests specify `getPanelSetup()` and `savePanelSetup(PanelSetup)`, mapping API JSON to
   domain CSS-pixel fields plus the server-assigned ID/owner. Dirty comparison uses
-  `isPanelSetupDirty(current, lastSaved)`. Load pending modules at runtime so tests fail explicitly
-  while the TypeScript production build remains valid; do not add placeholder implementations
-  or skip tests. UI tests mock only network responses, file-handle access, and chart parsing.
+  `isPanelSetupDirty(current, lastSaved)`. Tests were authored before implementation without
+  placeholders or skips. UI tests mock only network responses, file-handle access, and chart parsing.
   Privacy tests inspect real browser requests, IndexedDB records, browser console and Compose
   logs. Their positive/negative probes intercept all synthetic requests, including the external
   probe, so no fixture data leaves the device. The native-handle scenario seeds an authorized
   synthetic source in OPFS and removes it afterward; the application must store only its handle
-  in IndexedDB, not its bytes. These tests remain red until the corresponding US3 behaviors and
-  picker-to-handle-store wiring exist.
+  in IndexedDB, not its bytes. T026-T034 now implement these behaviors: startup migrations,
+  parameterized atomic PostgreSQL upserts, sanitized ProblemDetails, metadata-only requests,
+  already-authorized handle restore, confirmed Save and native dirty-state close protection.
+  Preserve the saved title even when the source is unavailable. When a stored handle supports
+  renewed permission, offer "Reload activity"; request access immediately from its click before
+  asynchronous reads. Share saved-file parsing between startup and explicit recovery. Recovery
+  does not write setup metadata or change dirty state, and denial/read failure remains retryable.
+  Failed local storage retains a pending handle and retries before PUT; failed API writes retain
+  current metadata and the prior committed baseline. Save/error dialogs sit outside the inert
+  workspace. Chromium covers Save/reload through real IndexedDB and native close cancel/confirm.
+  Scoped implementation validation passes 46 backend, 88 frontend and 28 browser tests; see
+  `quickstart.md`. Phase 6 operational and performance tasks remain separate.
 - **T040 workspace rearrangement**: Use `AreaDataTitle` above the Data Area and share dropdown
   rendering and keyboard navigation with the Options menu through `DropdownMenu`. The top panel is
   30 CSS pixels high including its border, with only a bottom border matching the Data Panels'

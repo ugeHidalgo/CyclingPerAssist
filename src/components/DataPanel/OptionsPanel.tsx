@@ -24,11 +24,9 @@ export function OptionsPanel({
   onSave,
 }: OptionsPanelProps) {
   const [menuOpen, setMenuOpen] = useState(false);
-  const [immediateFileName, setImmediateFileName] = useState<string | null>(null);
   const [openDirection, setOpenDirection] = useState<"first" | "last">("first");
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const warningId = useId();
-  const displayedFileName = immediateFileName ?? selectedFileName;
 
   function closeMenuAndRestoreFocus() {
     setMenuOpen(false);
@@ -45,7 +43,6 @@ export function OptionsPanel({
           onFileSelected(file);
         }}
         selectedFileName={selectedFileName}
-        onFileNameSelected={setImmediateFileName}
       />
       <div className="options-panel__controls">
         <button
@@ -105,7 +102,7 @@ export function OptionsPanel({
         </div>
       )}
       <span className="options-panel__filename" aria-live="polite">
-        {displayedFileName ?? "No file selected"}
+        {selectedFileName ?? "No file selected"}
       </span>
     </section>
   );
