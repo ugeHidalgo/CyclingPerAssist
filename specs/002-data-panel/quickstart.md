@@ -42,6 +42,56 @@ docker compose down
 
 Do not use `docker compose down -v` when validating persistence; that removes the named volume.
 
+### US3 test-first coverage (T022-T025)
+
+These tasks add tests only. Do not expect the persistence suites to pass until the US3
+implementation tasks are complete. There are no skipped tests or placeholder production
+implementations hiding the missing behavior.
+
+Run the scoped suites from the repository root:
+
+```sh
+dotnet test backend/tests/CyclingPerformanceAssistant.Api.Tests/CyclingPerformanceAssistant.Api.Tests.csproj \
+  --filter "FullyQualifiedName~PanelSetupApiTests|FullyQualifiedName~PanelSetupPostgresTests"
+npx vitest run tests/unit/panelSetupApi.test.ts tests/integration/panelSetupPersistence.test.tsx
+npm run build
+npx playwright test tests/e2e/privacy.spec.ts --project=chromium
+```
+
+The .NET tests use xUnit v2/VSTest and require Docker. Their fixture starts a separate
+`postgres:16-bookworm` container on a random loopback port with a fresh database for each test.
+It uses trust authentication only in that disposable test container, mounts no application
+volume, and removes the test container at teardown. It does not modify the running stack's
+database. API writes, SQL constraints, migration startup and locked concurrent upserts are
+tested against the real database rather than EF's in-memory provider.
+
+Frontend tests define the forthcoming client methods `getPanelSetup()` and
+`savePanelSetup(PanelSetup)` and the domain helper `isPanelSetupDirty(current, lastSaved)`.
+Pending modules are imported at runtime: missing implementations are explicit test failures,
+not TypeScript build failures. Restore cases include granted, missing, denied, prompt-required,
+unsupported, session-only and deleted-file sources; page load must never request permission.
+Save tests cover confirmation, decline, failure/retry, metadata-only payloads and dirty-state
+clearing after the committed response.
+
+Browser tests run against the existing Compose stack and inspect its logs. The privacy
+gate allows only same-origin setup GET/PUT metadata and browser-local native file handles;
+it rejects extra fields, raw/base64 activity bytes, telemetry, handle objects in requests,
+absolute source paths, external requests and sensitive log output. All negative network
+probes are intercepted without reaching an external server. The native-handle scenario
+creates an authorized synthetic source in browser OPFS and removes it in cleanup.
+
+Validation on 2026-11-29:
+
+| Check | Result | Reason |
+| --- | --- | --- |
+| TypeScript and production build | PASS | Test additions preserve the production build. |
+| T022/T023 (.NET) | 1 passed, 44 failed, 0 skipped | Setup PUT is absent (405); startup migrations are absent. |
+| T024 (Vitest) | 29 failed, 0 skipped | API client and dirty helper are absent; UI does not restore/save setup. |
+| T025 (Chromium) | 3 passed, 1 failed, 0 skipped | Existing privacy/read-recovery and negative probes pass; picker selection does not yet persist a native handle. |
+
+These red results are the baseline for implementing the remaining tasks, not a successful
+US3 end-to-end validation.
+
 ## Acceptance scenarios
 
 ### Workspace menu scenario (T040)

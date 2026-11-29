@@ -156,6 +156,23 @@ database. On shutdown it stops Kestrel and PostgreSQL gracefully. Publish only t
 
 ## Validation Strategy
 
+- **T022-T025 test-first US3 coverage**: Run API and database tests through
+  `WebApplicationFactory<Program>` with a public partial entry point as the only production
+  test seam. `PanelSetupTestHost` starts a dedicated PostgreSQL 16 Docker container on a random
+  loopback port, creates a fresh database per test, and removes only its own container at teardown.
+  Never use or reset the application database. Test schema migrations and constraints through
+  real SQL, and use a row lock plus a waiting-writer check for deterministic commit ordering.
+  Client tests specify `getPanelSetup()` and `savePanelSetup(PanelSetup)`, mapping API JSON to
+  domain CSS-pixel fields plus the server-assigned ID/owner. Dirty comparison uses
+  `isPanelSetupDirty(current, lastSaved)`. Load pending modules at runtime so tests fail explicitly
+  while the TypeScript production build remains valid; do not add placeholder implementations
+  or skip tests. UI tests mock only network responses, file-handle access, and chart parsing.
+  Privacy tests inspect real browser requests, IndexedDB records, browser console and Compose
+  logs. Their positive/negative probes intercept all synthetic requests, including the external
+  probe, so no fixture data leaves the device. The native-handle scenario seeds an authorized
+  synthetic source in OPFS and removes it afterward; the application must store only its handle
+  in IndexedDB, not its bytes. These tests remain red until the corresponding US3 behaviors and
+  picker-to-handle-store wiring exist.
 - **T040 workspace rearrangement**: Use `AreaDataTitle` above the Data Area and share dropdown
   rendering and keyboard navigation with the Options menu through `DropdownMenu`. The top panel is
   30 CSS pixels high including its border, with only a bottom border matching the Data Panels'

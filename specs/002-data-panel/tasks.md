@@ -100,10 +100,12 @@ description: "Implementation tasks for the Data Panel Experience feature"
 
 ### Tests for User Story 3
 
-- [ ] T022 [P] [US3] Add API integration tests in `backend/tests/CyclingPerformanceAssistant.Api.Tests/PanelSetupApiTests.cs` for no-setup `GET` returning 404, successful first-save and update responses, contract validation errors, server-assigned owner and ID, and database-unavailable error responses.
-- [ ] T023 [P] [US3] Add PostgreSQL 16 integration tests in `backend/tests/CyclingPerformanceAssistant.Api.Tests/PanelSetupPostgresTests.cs` for applying migrations to an empty database, first-save creation, update, persisted constraints, and concurrent last-committed-write-wins upserts.
-- [ ] T024 [P] [US3] Add client and UI tests in `tests/unit/panelSetupApi.test.ts` and `tests/integration/panelSetupPersistence.test.tsx` for metadata-only requests, saved-field dirty-state comparison, restore states, decline behavior, and failed-save retry behavior.
-- [ ] T025 [P] [US3] Extend `tests/e2e/privacy.spec.ts` to allow only same-origin setup metadata requests and browser-local handle storage while rejecting file bytes, telemetry, browser handle objects, absolute paths, third-party requests, and sensitive log output.
+- [x] T022 [P] [US3] Add API integration tests in `backend/tests/CyclingPerformanceAssistant.Api.Tests/PanelSetupApiTests.cs` for no-setup `GET` returning 404, successful first-save and update responses, contract validation errors, server-assigned owner and ID, and database-unavailable error responses.
+- [x] T023 [P] [US3] Add PostgreSQL 16 integration tests in `backend/tests/CyclingPerformanceAssistant.Api.Tests/PanelSetupPostgresTests.cs` for applying migrations to an empty database, first-save creation, update, persisted constraints, and concurrent last-committed-write-wins upserts.
+- [x] T024 [P] [US3] Add client and UI tests in `tests/unit/panelSetupApi.test.ts` and `tests/integration/panelSetupPersistence.test.tsx` for metadata-only requests, saved-field dirty-state comparison, restore states, decline behavior, and failed-save retry behavior.
+- [x] T025 [P] [US3] Extend `tests/e2e/privacy.spec.ts` to allow only same-origin setup metadata requests and browser-local handle storage while rejecting file bytes, telemetry, browser handle objects, absolute paths, third-party requests, and sensitive log output.
+
+  T022-T025 are complete as test-authoring tasks, not as US3 functionality. The API/database and client/UI tests are intentionally red until T026-T034 implement their behavior; the native-handle/save privacy scenario also exposes the missing picker-to-handle-store integration. No tests are skipped to hide these gaps. See the test-first validation commands and results in `quickstart.md`.
 
 ### Implementation for User Story 3
 
