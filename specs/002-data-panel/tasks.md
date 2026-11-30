@@ -127,9 +127,9 @@ description: "Implementation tasks for the Data Panel Experience feature"
 
 **Purpose**: Complete operational guidance and validate the full feature against the design documents.
 
-- [ ] T035 Update `specs/002-data-panel/quickstart.md` with the final build and test commands, PostgreSQL-backed setup scenarios, and runnable `pg_dump -Fc` / `pg_restore` steps that explain browser-local handles do not move with database data.
-- [ ] T036 Run the full frontend unit/integration suite, TypeScript production build, .NET test suite, Chromium end-to-end suite, `docker compose config -q`, and container readiness checks against PostgreSQL 16; record reproducible commands and outcomes in `specs/002-data-panel/quickstart.md`.
-- [ ] T037 Measure chart layout and rendering with representative authorized FIT fixtures from `tests/fixtures/README.md` at default and resized panel dimensions, and document observations in `specs/002-data-panel/quickstart.md` without inventing a performance threshold.
+- [x] T035 Update `specs/002-data-panel/quickstart.md` with the final build and test commands, PostgreSQL-backed setup scenarios, and runnable `pg_dump -Fc` / `pg_restore` steps that explain browser-local handles do not move with database data.
+- [x] T036 Run the full frontend unit/integration suite, TypeScript production build, .NET test suite, Chromium end-to-end suite, `docker compose config -q`, and container readiness checks against PostgreSQL 16; record reproducible commands and outcomes in `specs/002-data-panel/quickstart.md`.
+- [x] T037 Measure chart layout and rendering with representative authorized FIT fixtures from `tests/fixtures/README.md` at default and resized panel dimensions, and document observations in `specs/002-data-panel/quickstart.md` without inventing a performance threshold.
 
 ---
 
