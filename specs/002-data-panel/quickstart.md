@@ -25,16 +25,18 @@ dotnet test backend/CyclingPerformanceAssistant.sln
 docker compose config -q
 docker compose up --build -d
 docker compose ps
+curl -f http://127.0.0.1:8080/health/live
 curl -f http://127.0.0.1:8080/health/ready
 curl -f http://127.0.0.1:8080/
+npm run test:e2e -- --project=chromium
 ```
 
 The Compose stack contains one application container under the service name `frontend`. Within
 that container, Supervisor runs the ASP.NET Core `backend` process (which serves the API and
 built frontend) and PostgreSQL 16. PostgreSQL's data directory is mounted on a named volume; the
-database port is not published to the host. `docker compose ps` shows the Compose service;
-`docker compose exec frontend supervisorctl status` shows the supervised processes. To stop the
-app without deleting its setup:
+database port is not published to the host. `docker compose ps` shows container health; the
+readiness endpoint checks the API and PostgreSQL. `docker compose logs frontend` shows the
+supervisor's process startup messages. To stop the app without deleting its setup:
 
 ```sh
 docker compose down
@@ -98,12 +100,104 @@ Implementation validation on 2026-11-29:
 | Compose configuration and rebuilt stack | PASS | `docker compose config -q`; container healthy; `/health/ready` and `/` return 200. |
 
 The initial red baseline was 1/45 passing backend tests, 0/29 client/UI tests, and 3/4 privacy
-scenarios. The results above validate T026-T034; Phase 6 tasks T035-T037 remain pending.
+scenarios. The results above validate T026-T034; see the Phase 6 validation below for the
+current full-suite results.
 The OpenAPI document is exposed at `/openapi/v1.json` only in Development.
 
 Title/source recovery follow-up: the scoped persistence UI suite passes 18 tests and the
 privacy Chromium suite passes 5 tests, including saved-title retention, automatic chart restore
 and permission recovery from an active user click. The production build and rebuilt stack pass.
+
+## Backup and restore setup metadata
+
+The database contains setup metadata and filenames; protect the backup like any other local
+personal data. It does **not** contain the FIT files or browser-local IndexedDB handles. A
+database dump alone cannot restore access to an activity on a different browser profile or
+machine; select the source again if the handle is unavailable.
+
+On the source machine, from the repository root with the stack running, create a custom-format
+archive. Choose a new backup path; the no-clobber setting prevents overwriting an existing file:
+
+```sh
+umask 077
+set -C
+docker compose exec -T frontend pg_dump -h /var/run/postgresql -U postgres \
+  -Fc -d cycling_performance_assistant > panel-setup.dump
+set +C
+```
+
+Check that `pg_dump` succeeded before moving the archive, and transfer it securely to the
+destination. On the destination, start the stack and restore into a **new, empty** database;
+`createdb` fails if that name already exists. These commands do not overwrite the running
+application database or delete its volume:
+
+```sh
+docker compose up -d
+docker compose exec -T frontend createdb -h /var/run/postgresql -U postgres cycling_restored
+docker compose exec -T frontend pg_restore -h /var/run/postgresql -U postgres \
+  --exit-on-error --no-owner --no-acl -d cycling_restored < panel-setup.dump
+```
+
+Only switch to the restored database after `pg_restore` succeeds. Save the following local
+override as `compose.restore.yaml` in the repository root:
+
+```yaml
+services:
+  frontend:
+    environment:
+      POSTGRES_DB: cycling_restored
+      ConnectionStrings__DefaultConnection: Host=/var/run/postgresql;Username=postgres;Database=cycling_restored
+```
+
+Then recreate the service using the override and verify the restored setup:
+
+```sh
+docker compose -f compose.yaml -f compose.restore.yaml up -d
+curl -f http://127.0.0.1:8080/health/ready
+curl -i http://127.0.0.1:8080/api/v1/panel-setup
+```
+
+Wait for readiness if startup is still in progress. GET returns 200 with the saved metadata, or
+404 if no setup was saved in the source database. Keep using both `-f` options for subsequent
+Compose commands: without the override the original database is selected again. Do not run
+`docker compose down -v`, use `pg_restore --clean`, or restore into an existing application
+database. Incomplete restores should be discarded or given a new empty database name.
+
+## Phase 6 validation
+
+On 2026-11-30, macOS 26.5.2 on Apple M2, Node 24.14.1, .NET SDK 10.0.404, Docker
+29.7.2, PostgreSQL 16.16, and Playwright Chromium 159.0.8154.6:
+
+| Command/check | Outcome |
+| --- | --- |
+| `npm test` | 90 passed, 0 skipped |
+| `npm run build` | PASS; Vite reports a minified chunk over 500 kB |
+| `dotnet test backend/CyclingPerformanceAssistant.sln` | 47 passed, 0 skipped; isolated PostgreSQL test container |
+| `docker compose config -q` and `docker compose up --build -d` | PASS |
+| `docker compose ps`, `/health/live`, `/health/ready`, `/` | healthy; all three HTTP checks returned 200 |
+| `npm run test:e2e -- --project=chromium` | 29 passed, 0 skipped |
+| `pg_dump -Fc` / `pg_restore --exit-on-error --no-owner --no-acl` | PASS with a synthetic setup in an isolated application container, restored to a new database; a separate API instance returned the identical setup. An isolated restart and a separate container recreation with a dedicated test volume retained their setups. The application database was not modified. |
+
+### Representative chart observations
+
+Using the authorized anonymized fixtures listed in [`tests/fixtures/README.md`](../../tests/fixtures/README.md),
+headless Chromium 159 at a 1280 × 720 CSS-pixel viewport and device scale factor 1, each fixture
+was measured three times in a fresh page with the setup GET stubbed to 404. The default panel
+was 1276 × 343 CSS px and its SVG was 1256 × 258; a five-step bottom-right pointer drag reduced
+the panel to 602 × 252 and the SVG to 582 × 176. For both fixtures the chart rendered at both
+sizes. The minimum chart height can make the SVG exceed the available chart area, which is
+scrollable.
+
+| Fixture | Observations | Selection to painted SVG (ms) | Drag to resized painted SVG (ms) |
+| --- | --- | --- | --- |
+| `valid-activity.fit` | 3,172 timestamped records | 109, 90, 79 | 202, 187, 189 |
+| `recorded-pause.fit` | 2 speed records with a pause | 59, 60, 62 | 189, 172, 189 |
+
+The first interval is Playwright wall time from `setInputFiles` to an attached chart line and
+two animation frames; it includes file selection, local parsing, React/chart rendering and
+driver overhead. The second includes the five-step pointer interaction, waiting for the
+resized SVG, and two animation frames. These are small, environment-specific observations,
+not isolated rendering benchmarks or performance targets.
 
 ## Acceptance scenarios
 

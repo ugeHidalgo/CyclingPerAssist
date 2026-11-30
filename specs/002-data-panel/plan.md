@@ -183,7 +183,8 @@ database. On shutdown it stops Kestrel and PostgreSQL gracefully. Publish only t
   current metadata and the prior committed baseline. Save/error dialogs sit outside the inert
   workspace. Chromium covers Save/reload through real IndexedDB and native close cancel/confirm.
   Scoped implementation validation passes 46 backend, 88 frontend and 28 browser tests; see
-  `quickstart.md`. Phase 6 operational and performance tasks remain separate.
+  `quickstart.md`. Phase 6 additionally records full-suite results, a synthetic isolated
+  backup/restore and container-recreation check, and measured representative chart observations.
 - **T040 workspace rearrangement**: Use `AreaDataTitle` above the Data Area and share dropdown
   rendering and keyboard navigation with the Options menu through `DropdownMenu`. The top panel is
   30 CSS pixels high including its border, with only a bottom border matching the Data Panels'
