@@ -12,9 +12,9 @@
 
 **Purpose**: Confirm the feature workspace and prepare shared files.
 
-- [ ] T001 Create or confirm the feature source structure in `src/domain/`, `src/adapters/`, `src/components/DataPanel/`, `src/services/`, and `tests/unit/`, `tests/integration/`, `tests/e2e/`
-- [ ] T002 Review the existing panel and chart conventions in `src/components/DataPanel/DataPanel.tsx`, `src/components/DataPanel/OptionsPanel.tsx`, `src/components/SpeedChart.tsx`, and `src/app/ActivityScreen.tsx`
-- [ ] T003 [P] Review setup contract conventions in `backend/src/CyclingPerformanceAssistant.Api/Contracts/PanelSetupContracts.cs`, `backend/src/CyclingPerformanceAssistant.Api/Data/AppDbContext.cs`, and `backend/src/CyclingPerformanceAssistant.Api/Data/PanelSetupStore.cs`
+- [X] T001 Create or confirm the feature source structure in `src/domain/`, `src/adapters/`, `src/components/DataPanel/`, `src/services/`, and `tests/unit/`, `tests/integration/`, `tests/e2e/`
+- [X] T002 Review the existing panel and chart conventions in `src/components/DataPanel/DataPanel.tsx`, `src/components/DataPanel/OptionsPanel.tsx`, `src/components/SpeedChart.tsx`, and `src/app/ActivityScreen.tsx`
+- [X] T003 [P] Review setup contract conventions in `backend/src/CyclingPerformanceAssistant.Api/Contracts/PanelSetupContracts.cs`, `backend/src/CyclingPerformanceAssistant.Api/Data/AppDbContext.cs`, and `backend/src/CyclingPerformanceAssistant.Api/Data/PanelSetupStore.cs`
 
 ---
 
