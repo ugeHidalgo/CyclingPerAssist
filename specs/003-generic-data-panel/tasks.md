@@ -49,7 +49,7 @@
 
 ### Tests for User Story 1
 
-- [ ] T016 [P] [US1] Add FIT fixture-level unit coverage in `tests/unit/fitActivity.test.ts` for generic record-field extraction while retaining missing values and data-model.md `ActivityObservation.timestamp`
+- [ ] T016 [P] [US1] Add FIT fixture-level unit coverage in `tests/unit/fitActivity.test.ts` for generic record-field extraction while retaining missing values and explicit data-model.md `ActivityObservation.timestamp`, `ActivityObservation.elapsedSeconds`, `ActivityObservation.distance`, `ActivityObservation.fields`, and `ActivityObservation.pauseAfterRecord`
 - [ ] T017 [P] [US1] Add dialog integration coverage in `tests/integration/axisValues.test.tsx` for menu placement, disabled state, draft behavior, Save enablement, X cancellation, and accessible names
 - [ ] T018 [P] [US1] Add generic chart integration coverage in `tests/integration/genericChart.test.tsx` for axis application, point omission, gap preservation, and same-field axes
 
@@ -59,7 +59,7 @@
 - [ ] T020 [US1] Update `src/components/DataPanel/OptionsPanel.tsx` to place disabled-by-default Axis Values after Open file picker and before Edit title and Save
 - [ ] T021 [US1] Update `src/components/DataPanel/DataPanel.tsx` to open/close the Axis Values dialog and pass the current axis pair
 - [ ] T022 [US1] Update `src/app/ActivityScreen.tsx` to keep the draft pair dialog-only, apply it to in-memory setup only on dialog Save, and retain the prior chart until apply succeeds
-- [ ] T023 [US1] Replace or adapt `src/components/SpeedChart.tsx` to render generic selected-axis values and label raw timestamp separately from derived elapsed time
+- [ ] T023 [US1] Update `src/components/SpeedChart.tsx` to render generic selected-axis values and label raw timestamp separately from derived elapsed time
 - [ ] T024 [US1] Update `src/domain/panelSetup.ts` to initialize and compare `AxisSelection.horizontalDataField` and `AxisSelection.verticalDataField` while preserving legacy null values
 - [ ] T025 [US1] Add axis warning and retry state integration to `src/app/ActivityScreen.tsx` for data-model.md `AxisWarning` and failed refresh recovery
 
@@ -81,7 +81,7 @@
 
 ### Implementation for User Story 2
 
-- [ ] T029 [P] [US2] Extend `src/adapters/fitActivity.ts` to retain generic record fields, units, raw timestamp, derived elapsed seconds, and explicit missing values in data-model.md `ActivityObservation.fields`
+- [ ] T029 [P] [US2] Extend `src/adapters/fitActivity.ts` to retain raw timestamp, derived elapsed seconds, distance, fields, and pause associations with explicit data-model.md `ActivityObservation.timestamp`, `ActivityObservation.elapsedSeconds`, `ActivityObservation.distance`, `ActivityObservation.fields`, and `ActivityObservation.pauseAfterRecord`
 - [ ] T030 [US2] Update `src/app/ActivityScreen.tsx` to reuse the current axis pair only if both data-model.md `AxisSelection.horizontalDataField` and `AxisSelection.verticalDataField` have usable replacement values
 - [ ] T031 [US2] Update replacement import logic in `src/app/ActivityScreen.tsx` to blank the chart and surface unavailable field warnings when either configured axis has no usable data
 - [ ] T032 [US2] Preserve the prior source and chart when replacement parsing/import fails in `src/app/ActivityScreen.tsx`
@@ -130,9 +130,9 @@
 
 ### Implementation for User Story 4
 
-- [ ] T046 [P] [US4] Finalize `src/domain/axisFields.ts` with the exact fixed inventory and field metadata from data-model.md `AxisFieldIdentifier` and `AxisFieldDefinition`
+- [ ] T046 [P] [US4] Finalize `src/domain/axisFields.ts` with the exact fixed inventory and field metadata from data-model.md `AxisFieldIdentifier` and `AxisFieldDefinition.id`, `AxisFieldDefinition.label`, `AxisFieldDefinition.unit`, `AxisFieldDefinition.category`, and `AxisFieldDefinition.valueKind`
 - [ ] T047 [US4] Finalize `src/adapters/fitActivity.ts` normalization for numeric, timestamp, category, and component-array values according to data-model.md `FieldValue`
-- [ ] T048 [US4] Update `src/components/SpeedChart.tsx` or rename it to `src/components/GenericDataChart.tsx` to preserve gaps and display axis labels/units without inferred interpolation
+- [ ] T048 [US4] Rename `src/components/SpeedChart.tsx` to `src/components/GenericDataChart.tsx` and update imports to preserve gaps and display axis labels/units without inferred interpolation
 - [ ] T049 [US4] Update `src/app/ActivityScreen.tsx` and existing warning UI to identify unavailable data-model.md `AxisWarning` fields and leave the chart blank
 
 **Checkpoint**: Fixed inventories and missing-data/gap behavior are independently reviewable.
@@ -174,6 +174,7 @@
 - [ ] T062 Run `dotnet test backend/CyclingPerformanceAssistant.sln` and resolve API/PostgreSQL migration failures
 - [ ] T063 Run all relevant scenarios in `specs/003-generic-data-panel/quickstart.md`
 - [ ] T064 Re-review `specs/003-generic-data-panel/checklists/generic-data-panel.md` for requirements-quality gaps and leave its checkbox markers reviewer-owned
+- [ ] T065 [P] Add generic-panel layout and recovery regression coverage in `tests/integration/accessibility.test.tsx`, `tests/integration/panelSetupPersistence.test.tsx`, and `tests/e2e/activity.spec.ts` for title height, options height, movement, resizing, minimum dimensions, warnings, and unavailable-source recovery from data-model.md `AxisWarning`
 
 ---
 

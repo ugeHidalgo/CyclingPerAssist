@@ -80,7 +80,7 @@ As a cyclist, I want to choose only from supported field lists and to understand
 2. **Given** the vertical inventory is displayed, **When** the dialog is viewed, **Then** the fields are grouped under Time, position and movement; Cycling, sensors and physiological data; and Running, swimming, e-bike and other sport-specific fields.
 3. **Given** a selected field has no usable values, **When** refresh is complete, **Then** the chart is blank and a clear warning identifies the field or fields with no usable data.
 4. **Given** points omit one or both selected values, **When** the chart is displayed, **Then** each incomplete point is omitted and gaps remain visible rather than being filled or connected across missing observations.
-5. **Given** a field is decoded as a categorical, compressed or array-valued source value, **When** it is represented, **Then** the result retains the field's documented meaning and does not silently substitute zero or another unrelated value.
+5. **Given** a field is decoded as a categorical, compressed or array-valued source value, **When** it is represented, **Then** categorical values use their documented labels or symbols, component arrays expose only documented components with their units, and unavailable components remain omitted rather than being displayed as zero or another unrelated value.
 
 ---
 
@@ -106,8 +106,8 @@ As a cyclist using a keyboard or assistive technology, I want clear names and ke
 
 - A selected field may exist in the source format but contain no usable values; the chart is blank and no missing value is converted to zero.
 - Missing values may occur on only one axis, or at the same point on both axes; points missing either selected value are omitted.
-- A categorical field may have unknown or multiple source representations; labels must retain the source's documented meaning and must not silently invent measurements.
-- A compressed or array-valued field may require decoding; decoding must not alter the original meaning or create points for unavailable components.
+- A categorical field may have unknown or multiple source representations; labels must retain the source's documented meaning and must not silently invent measurements. Unknown categorical values must remain unidentified and must not be converted to numeric values.
+- A compressed or array-valued field may require decoding; decoding must expose only documented components and must not alter the original meaning or create points for unavailable components. Unsupported nonnumeric representations must leave the chart blank and show the unavailable selected field warning.
 - Horizontal values may be duplicate, non-monotonic or out of source order; chart behavior must avoid implying artificial interpolation and must keep gaps where observations are missing.
 - Selecting timestamp and elapsed time must be distinguishable when both are meaningful; raw timestamp is not relabeled or treated as elapsed time.
 - Selecting the same field for both axes must display a valid relationship between the field and itself rather than reset or suppress the selection.
@@ -133,7 +133,7 @@ As a cyclist using a keyboard or assistive technology, I want clear names and ke
   - Running, swimming, e-bike and other sport-specific fields: vertical_oscillation, stance_time, stance_time_percent, stance_time_balance, vertical_ratio, step_length, stroke_type, zone, ball_speed, battery_soc, motor_power, ebike_travel_range, ebike_battery_level, ebike_assist_level_percent, ebike_assist_mode, grit, flow, absolute_pressure, depth, next_stop_depth, next_stop_time, time_to_surface, ndl_time, air_time_remaining, cns_load, n2_load, po2, pressure_sac, volume_sac, rmv, ascent_rate.
 - **FR-011**: The application MUST NOT offer the excluded fields gps_accuracy, cycles, total_cycles, activity_type, temperature, core_temperature, calories, respiration_rate, enhanced_respiration_rate, total_hemoglobin_conc, total_hemoglobin_conc_min, total_hemoglobin_conc_max, saturated_hemoglobin_percent, saturated_hemoglobin_percent_min, saturated_hemoglobin_percent_max or device_index as vertical choices in this feature.
 - **FR-012**: The fixed lists MUST remain complete and unchanged regardless of fields present or absent in the selected file.
-- **FR-013**: Each axis choice MUST display a meaningful field label and its unit or unit category where a unit is defined. Raw timestamp and derived elapsed time MUST remain distinguishable.
+- **FR-013**: Each axis choice MUST display a meaningful field label and its unit or unit category where a unit is defined. Raw timestamp and derived elapsed time MUST remain distinguishable: `timestamp` is the raw FIT record date/time, `time_from_course` is the documented FIT course-relative seconds field, and derived elapsed time must remain a separately labeled calculated value with seconds as its unit.
 - **FR-014**: The system MUST retain source-format-independent field identifiers and their source values needed to plot the selected fields.
 - **FR-015**: The system MUST not silently convert missing values to zero, and MUST omit points missing either selected value.
 - **FR-016**: The chart MUST preserve gaps and MUST not connect across omitted points or pauses.
