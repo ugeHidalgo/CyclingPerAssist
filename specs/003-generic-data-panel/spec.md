@@ -150,7 +150,7 @@ As a cyclist using a keyboard or assistive technology, I want clear names and ke
 - **FR-027**: Activity contents, browser file handles, absolute source paths and derived observations MUST not be persisted or sent to the API as part of setup metadata.
 - **FR-028**: Applying changed axes and refreshing the chart MUST disable the application and display a loading indicator until the operation succeeds or fails.
 - **FR-029**: On success or failure, the application MUST restore interaction; failures MUST provide a clear error and an available retry.
-- **FR-030**: The Axis Values dialog and controls MUST support keyboard operation and MUST expose accessible names for the dialog, Horiz., Vert., Save and X.
+- **FR-030**: The Axis Values dialog and controls MUST support keyboard operation and MUST expose accessible names for the dialog, Horiz., Vert., Save and X. The dialog MUST reuse the existing application's modal accessibility behavior for focus containment, focus restoration, and Escape cancellation.
 - **FR-031**: The generic panel MUST preserve the existing panel layout, title and options surfaces, movement, resizing, minimum and maximum dimensions, warnings, and source recovery behavior.
 - **FR-032**: Chart ordering MUST preserve source observations while avoiding implied interpolation across missing points. Duplicate horizontal values, non-monotonic values and selecting the same field on both axes MUST remain representable without silently changing the values.
 
@@ -169,7 +169,7 @@ As a cyclist using a keyboard or assistive technology, I want clear names and ke
 
 - **SC-001**: In usability testing, at least 90% of users can select and apply a valid axis pair within 60 seconds on their first attempt.
 - **SC-002**: With a selected file containing the configured fields, 100% of tested valid axis selections produce a visible chart with the correct relationship and restore normal interaction after refresh.
-- **SC-003**: 100% of points missing either selected value are omitted, and no missing value is displayed as zero.
+- **SC-003**: 100% of points missing either selected value are omitted, and no missing or unsupported value is displayed as zero under a universal rule applied to every supported field type.
 - **SC-004**: The dialog inventory is complete in every test file and contains exactly the fixed horizontal fields, the fixed vertical fields, and no excluded vertical fields.
 - **SC-005**: A replacement file that lacks either configured field leaves the chart blank and surfaces a clear field warning in 100% of tested cases.
 - **SC-006**: A failed file import or axis refresh preserves the prior successful chart and source in 100% of tested cases.
@@ -182,8 +182,9 @@ As a cyclist using a keyboard or assistive technology, I want clear names and ke
 
 - The existing Data Panel, local file selection, setup persistence, privacy and recovery behavior remains the starting point.
 - A field is available only when the source contains at least one usable value for that field.
+- Usable data is defined objectively as follows: numeric values must be finite and valid for the field's documented unit; timestamps must be valid dates/times; categorical values must match a documented source label or enumeration; compressed and array values must contain at least one documented component with a valid value. Other, unknown or unavailable representations are unusable and are not converted to numeric zero or synthetic data.
 - Horizontal chart ordering follows source record order by default, with raw values retained; the feature does not invent interpolation or remove legitimate duplicate or non-monotonic values.
-- Source-format adapters expose fields through a common format-independent field inventory and documented unit metadata.
+- Source-format adapters expose fields through a common format-independent field inventory and documented unit metadata. The existing FIT adapter will be extended to provide this normalized representation; no separate adapter contract or external integration is introduced for this feature.
 - Timestamp is displayed in an explicit timestamp format and derived elapsed time is labeled separately as time-from-course rather than merged with raw timestamp.
 - Categorical fields use their documented source labels or symbols; compressed and array-valued fields are decoded only where a documented mapping exists, and unavailable components are omitted without zero substitution.
 - Complex fields introduced by future source formats are not added unless explicitly reviewed as part of a fixed-list update.
