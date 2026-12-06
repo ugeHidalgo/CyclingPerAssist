@@ -10,6 +10,8 @@ interface OptionsPanelProps {
   onFilePickerClosed: () => void;
   onFileSelected: (file: File) => void;
   onEditTitle: () => void;
+  axisValuesDisabled: boolean;
+  onOpenAxisValues: () => void;
   onSave: () => void;
 }
 
@@ -21,6 +23,8 @@ export function OptionsPanel({
   onFilePickerClosed,
   onFileSelected,
   onEditTitle,
+  axisValuesDisabled,
+  onOpenAxisValues,
   onSave,
 }: OptionsPanelProps) {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -71,6 +75,7 @@ export function OptionsPanel({
           <DropdownMenu
             items={[
               { label: "Open file picker", onSelect: onOpenFilePicker },
+              { label: "Axis Values", onSelect: onOpenAxisValues, disabled: axisValuesDisabled },
               { label: "Edit title", onSelect: onEditTitle },
               { label: "Save", onSelect: onSave },
             ]}

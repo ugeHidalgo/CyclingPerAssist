@@ -114,8 +114,14 @@ export interface SelectedActivity {
   readonly startTime: Date;
   readonly startTimeSource: ActivityStartTimeSource;
   readonly observations: readonly SpeedObservation[];
+  readonly records?: readonly ActivityObservation[];
   readonly pauseIntervals: readonly PauseInterval[];
   readonly warnings: readonly ActivityWarning[];
+}
+
+export interface AxisWarning {
+  readonly field: string;
+  readonly context?: "source" | "restoration";
 }
 
 export interface SpeedObservation {

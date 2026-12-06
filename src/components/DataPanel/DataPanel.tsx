@@ -1,4 +1,6 @@
-import { useRef, type PointerEvent, type ReactNode, type RefObject } from "react";
+import { useRef, useState, type PointerEvent, type ReactNode, type RefObject } from "react";
+import type { AxisSelection } from "../../domain/activity.ts";
+import { AxisValuesDialog } from "./AxisValuesDialog.tsx";
 import {
   dragPanel,
   resizePanel,
@@ -24,6 +26,12 @@ interface DataPanelProps {
   chart: ReactNode;
   onFileSelected: (file: File) => void;
   onEditTitle: () => void;
+  axisSelection: AxisSelection;
+  axisValuesDisabled: boolean;
+  axisRefreshBusy: boolean;
+  axisRefreshError: string | null;
+  onAxisSelectionSave: (selection: AxisSelection) => Promise<boolean>;
+  onAxisDialogClose: () => void;
   onSave: () => void;
 }
 
@@ -43,8 +51,15 @@ export function DataPanel({
   chart,
   onFileSelected,
   onEditTitle,
+  axisSelection,
+  axisValuesDisabled,
+  axisRefreshBusy,
+  axisRefreshError,
+  onAxisSelectionSave,
+  onAxisDialogClose,
   onSave,
 }: DataPanelProps) {
+  const [axisValuesOpen, setAxisValuesOpen] = useState(false);
   const interaction = useRef<{
     pointerId: number;
     startX: number;
@@ -165,8 +180,22 @@ export function DataPanel({
         onFilePickerClosed={onFilePickerClosed}
         onFileSelected={onFileSelected}
         onEditTitle={onEditTitle}
+        axisValuesDisabled={axisValuesDisabled}
+        onOpenAxisValues={() => setAxisValuesOpen(true)}
         onSave={onSave}
       />
+      {axisValuesOpen && (
+        <AxisValuesDialog
+          selection={axisSelection}
+          busy={axisRefreshBusy}
+          errorMessage={axisRefreshError}
+          onSave={onAxisSelectionSave}
+          onClose={() => {
+            setAxisValuesOpen(false);
+            onAxisDialogClose();
+          }}
+        />
+      )}
     </section>
   );
 }

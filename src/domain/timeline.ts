@@ -62,6 +62,10 @@ function isUsableValue(
     component !== null && Number.isFinite(component.value));
 }
 
+function isChartableValue(value: FieldValue | undefined): boolean {
+  return isUsableValue(value) && value.kind !== "component-array";
+}
+
 function readField(observation: ActivityObservation, field: string): FieldValue | undefined {
   const fieldValue = observation.fields[field as keyof typeof observation.fields];
   if (fieldValue !== undefined) return fieldValue;
@@ -72,6 +76,19 @@ function readField(observation: ActivityObservation, field: string): FieldValue 
     return { kind: "number", value: observation.distance, unit: "m" };
   }
   return undefined;
+}
+
+export function getUnavailableAxisFields(
+  observations: readonly ActivityObservation[],
+  selection: AxisSelection,
+): string[] {
+  const selectedFields = [
+    selection.horizontalDataField,
+    selection.verticalDataField,
+  ].filter((field): field is string => field !== null);
+
+  return [...new Set(selectedFields)].filter((field) =>
+    !observations.some((observation) => isChartableValue(readField(observation, field))));
 }
 
 export function buildChartPoints(

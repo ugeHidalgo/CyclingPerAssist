@@ -106,9 +106,8 @@ describe("activity import errors", () => {
     render(<ActivityScreen />);
 
     await user.upload(screen.getByLabelText("Activity file"), valid);
-    expect(
-      await screen.findByRole("figure", { name: `Speed over elapsed time: ${valid.name}` }),
-    ).toBeInTheDocument();
+    expect(await screen.findByText(valid.name, { exact: true })).toBeInTheDocument();
+    expect(screen.queryByRole("figure")).not.toBeInTheDocument();
 
     await user.upload(screen.getByLabelText("Activity file"), gpx);
 
@@ -118,9 +117,8 @@ describe("activity import errors", () => {
     expect(
       within(dialog).getByText(/only FIT files are supported.*choose a FIT file/i),
     ).toBeInTheDocument();
-    expect(
-      screen.getByRole("figure", { name: `Speed over elapsed time: ${valid.name}` }),
-    ).toBeInTheDocument();
+    expect(screen.getByText(valid.name, { exact: true })).toBeInTheDocument();
+    expect(screen.queryByRole("figure")).not.toBeInTheDocument();
 
     await user.keyboard("{Tab}");
     expect(
@@ -129,8 +127,7 @@ describe("activity import errors", () => {
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     expect(screen.getByLabelText("Activity file")).toHaveFocus();
-    expect(
-      screen.getByRole("figure", { name: `Speed over elapsed time: ${valid.name}` }),
-    ).toBeInTheDocument();
+    expect(screen.getByText(valid.name, { exact: true })).toBeInTheDocument();
+    expect(screen.queryByRole("figure")).not.toBeInTheDocument();
   });
 });

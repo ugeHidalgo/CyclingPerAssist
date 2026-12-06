@@ -154,7 +154,11 @@ describe("generic activity chart", () => {
 
     await chooseFields(user, "distance", "enhanced_speed");
     const firstChart = screen.getByTestId("generic-chart-data");
-    expect(JSON.parse(firstChart.getAttribute("data-points") ?? "null")).toMatchObject([
+    const firstChartData = JSON.parse(firstChart.getAttribute("data-points") ?? "null") as Array<{
+      sourceRecordIndex: number | null;
+      [key: string]: unknown;
+    }>;
+    expect(firstChartData.filter((point) => point.sourceRecordIndex !== null)).toMatchObject([
       {
         horizontalValue: { kind: "number", value: 0, unit: "m" },
         verticalValue: { kind: "number", value: 4, unit: "m/s" },
@@ -180,15 +184,94 @@ describe("generic activity chart", () => {
         gapBefore: true,
       },
     ]);
+    expect(firstChartData.filter((point) => point.sourceRecordIndex === null)).toHaveLength(2);
 
     await chooseFields(user, "distance", "distance");
     const sameFieldChart = screen.getByTestId("generic-chart-data");
-    expect(JSON.parse(sameFieldChart.getAttribute("data-points") ?? "null")).toMatchObject([
+    const sameFieldData = JSON.parse(sameFieldChart.getAttribute("data-points") ?? "null") as Array<{
+      sourceRecordIndex: number | null;
+      [key: string]: unknown;
+    }>;
+    expect(sameFieldData.filter((point) => point.sourceRecordIndex !== null)).toMatchObject([
       { horizontalValue: { value: 0 }, verticalValue: { value: 0 }, sourceRecordIndex: 0 },
       { horizontalValue: { value: 10 }, verticalValue: { value: 10 }, sourceRecordIndex: 1 },
       { horizontalValue: { value: 10 }, verticalValue: { value: 10 }, sourceRecordIndex: 2 },
       { horizontalValue: { value: 5 }, verticalValue: { value: 5 }, sourceRecordIndex: 3 },
       { horizontalValue: { value: 7 }, verticalValue: { value: 7 }, sourceRecordIndex: 4 },
     ]);
+    const appliedData = sameFieldChart.getAttribute("data-points");
+    const dialog = await openAxisDialog(user);
+    await user.selectOptions(within(dialog).getByRole("combobox", { name: "Horiz." }), "timestamp");
+    await user.selectOptions(within(dialog).getByRole("combobox", { name: "Vert." }), "enhanced_speed");
+    expect(screen.getByTestId("generic-chart-data")).toHaveAttribute("data-points", appliedData);
+    await user.keyboard("{Escape}");
+    expect(screen.getByTestId("generic-chart-data")).toHaveAttribute("data-points", appliedData);
+
+    await openAxisDialog(user);
+    const cancelledDialog = screen.getByRole("dialog", { name: "Axis Values" });
+    expect(within(cancelledDialog).getByRole("combobox", { name: "Horiz." })).toHaveValue("distance");
+    expect(within(cancelledDialog).getByRole("combobox", { name: "Vert." })).toHaveValue("distance");
+    await user.keyboard("{Escape}");
+
+    expect(vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === "PUT")).toHaveLength(0);
+  });
+
+  it("warns about a selected field with no usable values and leaves the chart blank", async () => {
+    const user = userEvent.setup();
+    render(<ActivityScreen />);
+    await waitFor(() => expect(screen.queryByText("Loading panel setup...")).not.toBeInTheDocument());
+    await user.upload(
+      screen.getByLabelText("Activity file"),
+      new File(["synthetic FIT"], activity.fileName, { type: "application/octet-stream" }),
+    );
+    await screen.findByText(activity.fileName, { exact: true });
+
+    await chooseFields(user, "distance", "cadence");
+
+    expect(await screen.findByRole("button", { name: "Activity warnings" })).toBeInTheDocument();
+    expect(screen.getByRole("tooltip")).toHaveTextContent(/cadence/i);
+    expect(screen.queryByTestId("generic-chart-data")).not.toBeInTheDocument();
+  });
+
+  it("keeps the current selection on refresh failure and exposes a retry action", async () => {
+    const user = userEvent.setup();
+    let failNextRead = false;
+    const records = new Proxy([...observations], {
+      get(target, property, receiver) {
+        if (property === "0" && failNextRead) {
+          failNextRead = false;
+          throw new Error("Temporary chart projection failure");
+        }
+        return Reflect.get(target, property, receiver);
+      },
+    });
+    const activityWithTransientFailure = { ...activity, records };
+    vi.mocked(parseFitActivity).mockResolvedValue(activityWithTransientFailure);
+
+    render(<ActivityScreen />);
+    await waitFor(() => expect(screen.queryByText("Loading panel setup...")).not.toBeInTheDocument());
+    await user.upload(
+      screen.getByLabelText("Activity file"),
+      new File(["synthetic FIT"], activity.fileName, { type: "application/octet-stream" }),
+    );
+    await screen.findByText(activity.fileName, { exact: true });
+
+    await chooseFields(user, "distance", "enhanced_speed");
+    const previousChartData = screen.getByTestId("generic-chart-data").getAttribute("data-points");
+    failNextRead = true;
+
+    await openAxisDialog(user);
+    const dialog = screen.getByRole("dialog", { name: "Axis Values" });
+    await user.selectOptions(within(dialog).getByRole("combobox", { name: "Horiz." }), "timestamp");
+    await user.selectOptions(within(dialog).getByRole("combobox", { name: "Vert." }), "distance");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(/temporary chart projection failure/i);
+    expect(within(dialog).getByRole("button", { name: "Retry chart refresh" })).toBeEnabled();
+    expect(screen.getByTestId("generic-chart-data")).toHaveAttribute("data-points", previousChartData);
+
+    await user.click(within(dialog).getByRole("button", { name: "Retry chart refresh" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Axis Values" })).not.toBeInTheDocument());
+    expect(screen.getByTestId("generic-chart-data")).not.toHaveAttribute("data-points", previousChartData);
   });
 });

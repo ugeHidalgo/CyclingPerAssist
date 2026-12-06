@@ -115,6 +115,7 @@ describe("activity screen accessibility", () => {
     const menuItems = screen.getAllByRole("menuitem");
     expect(menuItems.filter((item) => item.closest('[role="menu"]')).map((item) => item.textContent)).toEqual([
       "Open file picker",
+      "Axis Values",
       "Edit title",
       "Save",
     ]);

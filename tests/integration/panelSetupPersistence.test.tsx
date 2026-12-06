@@ -120,7 +120,8 @@ describe("panel setup persistence (T024)", () => {
 
   it("restores geometry and an already-authorized handle without prompting or marking the setup dirty", async () => {
     render(<ActivityScreen />);
-    expect(await screen.findByRole("img", { name: `Speed chart for ${saved.source.fileName}` })).toBeInTheDocument();
+    expect(await screen.findByText(saved.source.fileName, { exact: true })).toBeInTheDocument();
+    expect(screen.queryByRole("img")).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: saved.title })).toBeInTheDocument();
     const panel = screen.getByRole("region", { name: "Data Panel" });
     expect(panel).toHaveStyle({ left: "0px", top: "20px", width: "500px", height: "260px" });
@@ -175,11 +176,12 @@ describe("panel setup persistence (T024)", () => {
     expect(requestPermission).not.toHaveBeenCalled();
     expect(getFile).not.toHaveBeenCalled();
     await user.click(reload);
-    await screen.findByRole("img", { name: `Speed chart for ${saved.source.fileName}` });
+    await screen.findByText(saved.source.fileName, { exact: true });
+    expect(screen.queryByRole("img")).not.toBeInTheDocument();
     expect(requestPermission).toHaveBeenCalledWith({ mode: "read" });
     expect(getFile).toHaveBeenCalledTimes(1);
     expect(screen.getByRole("heading", { name: saved.title })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Reload activity" })).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Reload activity" })).not.toBeInTheDocument());
     expect(screen.getByRole("button", { name: "Options" })).toHaveFocus();
     expect(putCalls()).toHaveLength(0);
     expect(closingIsBlocked()).toBe(false);
@@ -200,21 +202,23 @@ describe("panel setup persistence (T024)", () => {
     expect(closingIsBlocked()).toBe(false);
     await user.click(within(error).getByRole("button", { name: "Dismiss" }));
     await user.click(screen.getByRole("button", { name: "Reload activity" }));
-    await screen.findByRole("img", { name: `Speed chart for ${saved.source.fileName}` });
+    await screen.findByText(saved.source.fileName, { exact: true });
+    expect(screen.queryByRole("img")).not.toBeInTheDocument();
     expect(requestPermission).toHaveBeenCalledTimes(2);
   });
 
-  it("declines Save without a write, keeps unsaved values and chart, and ends title editing", async () => {
+  it("declines Save without a write, keeps unsaved values and the unconfigured chart blank", async () => {
     const user = userEvent.setup();
     render(<ActivityScreen />);
-    const chart = await screen.findByRole("img", { name: `Speed chart for ${saved.source.fileName}` });
+    expect(await screen.findByText(saved.source.fileName, { exact: true })).toBeInTheDocument();
+    expect(screen.queryByRole("img")).not.toBeInTheDocument();
     await editTitle(user, "Unsaved ride");
     const dialog = await chooseSave(user);
     expect(putCalls()).toHaveLength(0);
     await user.click(within(dialog).getByRole("button", { name: /cancel|no|decline/i }));
     expect(screen.queryByRole("textbox", { name: "Data panel title" })).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Unsaved ride" })).toBeInTheDocument();
-    expect(screen.getByRole("img", { name: `Speed chart for ${saved.source.fileName}` })).toBe(chart);
+    expect(screen.queryByRole("img")).not.toBeInTheDocument();
     expect(putCalls()).toHaveLength(0);
     expect(closingIsBlocked()).toBe(true);
   });
@@ -300,7 +304,8 @@ describe("panel setup persistence (T024)", () => {
     await user.click(screen.getByRole("menuitem", { name: "Open file picker" }));
     const error = await screen.findByRole("alertdialog");
     expect(error).toHaveTextContent(/reference.*stored|retry/i);
-    expect(screen.getByRole("img", { name: `Speed chart for ${saved.source.fileName}` })).toBeInTheDocument();
+    expect(screen.getByText(saved.source.fileName, { exact: true })).toBeInTheDocument();
+    expect(screen.queryByRole("img")).not.toBeInTheDocument();
     await user.click(within(error).getByRole("button", { name: "Dismiss" }));
     const failedSave = await chooseSave(user);
     await user.click(within(failedSave).getByRole("button", { name: "Confirm save" }));

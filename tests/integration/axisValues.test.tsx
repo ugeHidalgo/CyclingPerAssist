@@ -50,11 +50,16 @@ describe("Axis Values dialog", () => {
 
     const dialog = await screen.findByRole("dialog", { name: "Axis Values" });
     expect(dialog).toHaveAttribute("aria-modal", "true");
+    const closeButton = within(dialog).getByRole("button", { name: "X" });
+    expect(closeButton).toHaveFocus();
     const horizontal = within(dialog).getByRole("combobox", { name: "Horiz." });
     const vertical = within(dialog).getByRole("combobox", { name: "Vert." });
     const save = within(dialog).getByRole("button", { name: "Save" });
     expect(save).toBeDisabled();
-    expect(within(dialog).getByRole("button", { name: "X" })).toBeInTheDocument();
+    await user.keyboard("{Shift>}{Tab}{/Shift}");
+    expect(vertical).toHaveFocus();
+    await user.tab();
+    expect(closeButton).toHaveFocus();
 
     const chartBeforeDraft = screen.queryByRole("figure");
     await user.selectOptions(horizontal, "distance");
@@ -65,6 +70,7 @@ describe("Axis Values dialog", () => {
 
     await user.click(within(dialog).getByRole("button", { name: "X" }));
     expect(screen.queryByRole("dialog", { name: "Axis Values" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Options" })).toHaveFocus();
 
     await openOptions(user);
     await user.click(screen.getByRole("menuitem", { name: "Axis Values" }));
@@ -73,5 +79,8 @@ describe("Axis Values dialog", () => {
     expect(within(reopened).getByRole("combobox", { name: "Vert." })).toHaveValue("");
     expect(within(reopened).getByRole("button", { name: "Save" })).toBeDisabled();
     expect(screen.queryByRole("figure")).toBe(chartBeforeDraft);
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog", { name: "Axis Values" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Options" })).toHaveFocus();
   });
 });
