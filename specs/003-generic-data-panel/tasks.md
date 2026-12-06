@@ -49,9 +49,9 @@
 
 ### Tests for User Story 1
 
-- [ ] T016 [P] [US1] Add FIT fixture-level unit coverage in `tests/unit/fitActivity.test.ts` for generic record-field extraction while retaining missing values and explicit data-model.md `ActivityObservation.timestamp`, `ActivityObservation.elapsedSeconds`, `ActivityObservation.distance`, `ActivityObservation.fields`, and `ActivityObservation.pauseAfterRecord`
-- [ ] T017 [P] [US1] Add dialog integration coverage in `tests/integration/axisValues.test.tsx` for menu placement, disabled state, draft behavior, Save enablement, X cancellation, and accessible names
-- [ ] T018 [P] [US1] Add generic chart integration coverage in `tests/integration/genericChart.test.tsx` for axis application, point omission, gap preservation, and same-field axes
+- [X] T016 [P] [US1] Add FIT fixture-level unit coverage in `tests/unit/fitActivity.test.ts` for generic record-field extraction while retaining missing values and explicit data-model.md `ActivityObservation.timestamp`, `ActivityObservation.elapsedSeconds`, `ActivityObservation.distance`, `ActivityObservation.fields`, and `ActivityObservation.pauseAfterRecord`
+- [X] T017 [P] [US1] Add dialog integration coverage in `tests/integration/axisValues.test.tsx` for menu placement, disabled state, draft behavior, Save enablement, X cancellation, and accessible names
+- [X] T018 [P] [US1] Add generic chart integration coverage in `tests/integration/genericChart.test.tsx` for axis application, point omission, gap preservation, and same-field axes
 
 ### Implementation for User Story 1
 

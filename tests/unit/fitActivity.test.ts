@@ -1,13 +1,52 @@
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { FitEncoder } from "fit-file-parser/encoder";
+import { FitBaseType, FitEncoder, type FitEncoderField } from "fit-file-parser/encoder";
 import { parseFitActivity } from "../../src/adapters/fitActivity.ts";
 
 async function loadFixture(name: string): Promise<ArrayBuffer> {
   const file = await readFile(resolve(process.cwd(), "tests/fixtures", name));
   const buffer = new ArrayBuffer(file.byteLength);
   new Uint8Array(buffer).set(file);
+  return buffer;
+}
+
+function createGenericRecordFit(): ArrayBuffer {
+  const encoder = new FitEncoder();
+  const start = new Date("2024-01-01T00:00:00.000Z");
+  const rows: {
+    second: number;
+    distance: number;
+    speed?: number;
+    enhancedSpeed?: number;
+  }[] = [
+    { second: 0, distance: 0, speed: 4_200, enhancedSpeed: 4_900 },
+    { second: 1, distance: 1_250 },
+    { second: 2, distance: 2_500, speed: 0, enhancedSpeed: 0 },
+  ];
+
+  for (const row of rows) {
+    const fields: FitEncoderField[] = [
+      {
+        number: 253,
+        size: 4,
+        baseType: FitBaseType.Uint32,
+        value: FitEncoder.toFitTimestamp(new Date(start.getTime() + row.second * 1000)),
+      },
+      { number: 5, size: 4, baseType: FitBaseType.Uint32, value: row.distance },
+    ];
+    if (row.speed !== undefined) {
+      fields.push(
+        { number: 6, size: 2, baseType: FitBaseType.Uint16, value: row.speed },
+        { number: 73, size: 4, baseType: FitBaseType.Uint32, value: row.enhancedSpeed ?? row.speed },
+      );
+    }
+    encoder.writeMessage(20, fields);
+  }
+
+  const bytes = encoder.close();
+  const buffer = new ArrayBuffer(bytes.byteLength);
+  new Uint8Array(buffer).set(bytes);
   return buffer;
 }
 
@@ -117,5 +156,63 @@ describe("FIT activity adapter", () => {
     expect(activity.observations).not.toContainEqual(
       expect.objectContaining({ speedMps: 0 }),
     );
+  });
+
+  it("extracts generic record values while distinguishing raw timestamps, elapsed time, and missing fields", async () => {
+    const activity = await parseFitActivity("generic-records.fit", createGenericRecordFit());
+    const records = Reflect.get(activity, "records");
+
+    expect(records).toHaveLength(3);
+    expect(records).toMatchObject([
+      {
+        recordIndex: 0,
+        timestamp: new Date("2024-01-01T00:00:00.000Z"),
+        elapsedSeconds: 0,
+        distance: 0,
+        fields: {
+          timestamp: { kind: "timestamp", value: new Date("2024-01-01T00:00:00.000Z") },
+          distance: { kind: "number", value: 0, unit: "m" },
+          speed: { kind: "number", value: 4.2, unit: "m/s" },
+          enhanced_speed: { kind: "number", value: 4.9, unit: "m/s" },
+        },
+      },
+      {
+        recordIndex: 1,
+        timestamp: new Date("2024-01-01T00:00:01.000Z"),
+        elapsedSeconds: 1,
+        distance: 12.5,
+        fields: {
+          speed: { kind: "missing" },
+          enhanced_speed: { kind: "missing" },
+        },
+      },
+      {
+        recordIndex: 2,
+        timestamp: new Date("2024-01-01T00:00:02.000Z"),
+        elapsedSeconds: 2,
+        distance: 25,
+        fields: {
+          speed: { kind: "number", value: 0, unit: "m/s" },
+          enhanced_speed: { kind: "number", value: 0, unit: "m/s" },
+        },
+      },
+    ]);
+  });
+
+  it("associates a timer pause with generic observations without adding a sample", async () => {
+    const activity = await parseFitActivity(
+      "recorded-pause.fit",
+      await loadFixture("recorded-pause.fit"),
+    );
+    const records = Reflect.get(activity, "records");
+    expect(records).toHaveLength(2);
+    expect(records).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        pauseAfterRecord: {
+          startElapsedSeconds: 10,
+          endElapsedSeconds: 13,
+        },
+      }),
+    ]));
   });
 });
