@@ -18,10 +18,10 @@ vi.mock("../../src/storage/activityFileHandles.ts", async (importOriginal) => ({
   storeActivityFileHandle: vi.fn(),
   createActivityHandleId: vi.fn(() => "d30a23ec-98fd-4a0a-bd9a-78b327702a70"),
 }));
-vi.mock("../../src/components/SpeedChart.tsx", async () => {
+vi.mock("../../src/components/GenericDataChart.tsx", async () => {
   const { createElement } = await import("react");
   return {
-    SpeedChart: ({ activity, selection, points }: {
+    GenericDataChart: ({ activity, selection, points }: {
       activity: SelectedActivity; selection: AxisSelection; points?: readonly ChartPoint[];
     }) => createElement("div", {
       role: "img",

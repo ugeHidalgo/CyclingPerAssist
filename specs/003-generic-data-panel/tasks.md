@@ -124,16 +124,16 @@
 
 ### Tests for User Story 4
 
-- [ ] T043 [P] [US4] Add unit coverage in `tests/unit/axisFields.test.ts` for exact horizontal/vertical inventories, labels, units, categories, and all excluded fields
-- [ ] T044 [P] [US4] Add unit coverage in `tests/unit/timeline.test.ts` for omitted pairs, pause gaps, same-field axes, duplicate/non-monotonic values, and no synthetic observations
-- [ ] T045 [P] [US4] Add integration coverage in `tests/integration/axisValues.test.tsx` for fixed choices independent of file contents and vertical category headings
+- [X] T043 [P] [US4] Add unit coverage in `tests/unit/axisFields.test.ts` for exact horizontal/vertical inventories, labels, units, categories, and all excluded fields
+- [X] T044 [P] [US4] Add unit coverage in `tests/unit/timeline.test.ts` for omitted pairs, pause gaps, same-field axes, duplicate/non-monotonic values, and no synthetic observations
+- [X] T045 [P] [US4] Add integration coverage in `tests/integration/axisValues.test.tsx` for fixed choices independent of file contents and vertical category headings
 
 ### Implementation for User Story 4
 
-- [ ] T046 [P] [US4] Finalize `src/domain/axisFields.ts` with the exact fixed inventory and field metadata from data-model.md `AxisFieldIdentifier` and `AxisFieldDefinition.id`, `AxisFieldDefinition.label`, `AxisFieldDefinition.unit`, `AxisFieldDefinition.category`, and `AxisFieldDefinition.valueKind`
-- [ ] T047 [US4] Finalize `src/adapters/fitActivity.ts` normalization for numeric, timestamp, category, and component-array values according to data-model.md `FieldValue`
-- [ ] T048 [US4] Rename `src/components/SpeedChart.tsx` to `src/components/GenericDataChart.tsx` and update imports to preserve gaps and display axis labels/units without inferred interpolation
-- [ ] T049 [US4] Update `src/app/ActivityScreen.tsx` and existing warning UI to identify unavailable data-model.md `AxisWarning` fields and leave the chart blank
+- [X] T046 [P] [US4] Finalize `src/domain/axisFields.ts` with the exact fixed inventory and field metadata from data-model.md `AxisFieldIdentifier` and `AxisFieldDefinition.id`, `AxisFieldDefinition.label`, `AxisFieldDefinition.unit`, `AxisFieldDefinition.category`, and `AxisFieldDefinition.valueKind`
+- [X] T047 [US4] Finalize `src/adapters/fitActivity.ts` normalization for numeric, timestamp, category, and component-array values according to data-model.md `FieldValue`
+- [X] T048 [US4] Rename `src/components/SpeedChart.tsx` to `src/components/GenericDataChart.tsx` and update imports to preserve gaps and display axis labels/units without inferred interpolation
+- [X] T049 [US4] Update `src/app/ActivityScreen.tsx` and existing warning UI to identify unavailable data-model.md `AxisWarning` fields and leave the chart blank
 
 **Checkpoint**: Fixed inventories and missing-data/gap behavior are independently reviewable.
 
@@ -147,8 +147,8 @@
 
 ### Tests for User Story 5
 
-- [ ] T050 [P] [US5] Add accessibility integration coverage in `tests/integration/accessibility.test.tsx` for dialog role/name, dropdown names, X/Save names, keyboard controls, focus containment, and loading state
-- [ ] T051 [P] [US5] Add refresh-failure integration coverage in `tests/integration/activityLoading.test.tsx` for inert application, loading indicator, restored interaction, and retry action
+- [X] T050 [P] [US5] Add accessibility integration coverage in `tests/integration/accessibility.test.tsx` for dialog role/name, dropdown names, X/Save names, keyboard controls, focus containment, and loading state
+- [X] T051 [P] [US5] Add refresh-failure integration coverage in `tests/integration/activityLoading.test.tsx` for inert application, loading indicator, restored interaction, and retry action
 
 ### Implementation for User Story 5
 

@@ -79,6 +79,7 @@ const units: Partial<Record<AxisFieldIdentifier, string>> = {
   power: "W",
   accumulated_power: "W",
   compressed_accumulated_power: "W",
+  left_right_balance: "%",
   left_torque_effectiveness: "%",
   right_torque_effectiveness: "%",
   left_pedal_smoothness: "%",
@@ -122,7 +123,7 @@ const categories = new Set<AxisFieldIdentifier>([
   "stroke_type", "zone", "ebike_assist_mode",
 ]);
 const componentArrays = new Set<AxisFieldIdentifier>([
-  "compressed_speed_distance", "compressed_accumulated_power",
+  "speed_1s", "compressed_speed_distance", "compressed_accumulated_power", "left_right_balance",
   "left_power_phase", "right_power_phase", "left_power_phase_peak", "right_power_phase_peak",
 ]);
 

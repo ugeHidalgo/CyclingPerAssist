@@ -16,6 +16,11 @@ authorized GPX sample's trackpoint count: all coordinates are placeholders, time
 synthetic, and source metadata and route details are removed. No original `Example Data` file is
 copied into this directory.
 
+The FIT adapter unit tests also generate synthetic records in memory for numeric values, stroke
+and zone categories, per-second speed samples, pedal balance and compressed speed. Missing array
+elements remain missing. Compressed distance and accumulated power are not reconstructed without
+the necessary accumulator state; component arrays are reported as unavailable for chart axes.
+
 ## Expected observations
 
 All FIT fixtures parse with `fit-file-parser` using `force: false`, `strict: true`,

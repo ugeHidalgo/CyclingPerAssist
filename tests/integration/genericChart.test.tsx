@@ -253,6 +253,39 @@ describe("generic activity chart", () => {
     expect(screen.queryByTestId("generic-chart-data")).not.toBeInTheDocument();
   });
 
+  it("identifies each unavailable axis, including unsupported component arrays, and clears warnings after reselection", async () => {
+    const user = userEvent.setup();
+    vi.mocked(parseFitActivity).mockResolvedValue({
+      ...activity,
+      records: [{
+        recordIndex: 0,
+        fields: {
+          timestamp: { kind: "timestamp", value: new Date("2024-01-01T00:00:00.000Z") },
+          distance: { kind: "missing" },
+          enhanced_speed: { kind: "number", value: 4, unit: "m/s" },
+          left_power_phase: { kind: "component-array", components: { start: { value: 90, unit: "degrees" } } },
+        },
+      }],
+    });
+    render(<ActivityScreen />);
+    await waitFor(() => expect(screen.queryByText("Loading panel setup...")).not.toBeInTheDocument());
+    await user.upload(
+      screen.getByLabelText("Activity file"),
+      new File(["synthetic FIT"], activity.fileName, { type: "application/octet-stream" }),
+    );
+    await screen.findByText(activity.fileName, { exact: true });
+
+    await chooseFields(user, "distance", "left_power_phase");
+    const warning = screen.getByRole("tooltip");
+    expect(warning).toHaveTextContent(/no usable data for distance/i);
+    expect(warning).toHaveTextContent(/no usable data for left power phase/i);
+    expect(screen.queryByTestId("generic-chart-data")).not.toBeInTheDocument();
+
+    await chooseFields(user, "timestamp", "enhanced_speed");
+    expect(screen.queryByRole("button", { name: "Activity warnings" })).not.toBeInTheDocument();
+    expect(screen.getByTestId("generic-chart-data")).toBeInTheDocument();
+  });
+
   it("keeps the current selection on refresh failure and exposes a retry action", async () => {
     const user = userEvent.setup();
     let failNextRead = false;

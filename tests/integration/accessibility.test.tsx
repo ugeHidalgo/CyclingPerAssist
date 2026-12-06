@@ -1,9 +1,10 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ActivityScreen } from "../../src/app/ActivityScreen.tsx";
 import { ActivityImportError } from "../../src/domain/importError.ts";
 import { parseFitActivity } from "../../src/adapters/fitActivity.ts";
+import { AxisValuesDialog } from "../../src/components/DataPanel/AxisValuesDialog.tsx";
 import type { SelectedActivity } from "../../src/domain/activity.ts";
 import "../../src/styles/theme.css";
 
@@ -65,6 +66,127 @@ afterEach(() => {
 });
 
 describe("activity screen accessibility", () => {
+  it("supports keyboard navigation and activation in Axis Values, containing and restoring focus", async () => {
+    const user = userEvent.setup();
+    vi.mocked(parseFitActivity).mockResolvedValue({
+      fileName: "keyboard.fit",
+      startTime: new Date("2024-01-01T00:00:00Z"),
+      startTimeSource: "activity",
+      observations: [],
+      records: [{
+        recordIndex: 0,
+        fields: {
+          timestamp: { kind: "timestamp", value: new Date("2024-01-01T00:00:00Z") },
+          speed: { kind: "number", value: 4, unit: "m/s" },
+        },
+      }],
+      pauseIntervals: [],
+      warnings: [],
+    });
+    render(<ActivityScreen />);
+    await waitFor(() => expect(screen.queryByText("Loading panel setup...")).not.toBeInTheDocument());
+    await user.upload(screen.getByLabelText("Activity file"), new File(["FIT"], "keyboard.fit"));
+    await screen.findByText("keyboard.fit", { exact: true });
+
+    const options = screen.getByRole("button", { name: "Options" });
+    options.focus();
+    await user.keyboard("{Enter}{ArrowDown}{Enter}");
+    const dialog = await screen.findByRole("dialog", { name: "Axis Values" });
+    expect(dialog).toHaveAttribute("aria-modal", "true");
+    const close = within(dialog).getByRole("button", { name: "X" });
+    const horizontal = within(dialog).getByRole("combobox", { name: "Horiz." });
+    const vertical = within(dialog).getByRole("combobox", { name: "Vert." });
+    const save = within(dialog).getByRole("button", { name: "Save" });
+    expect(close).toHaveFocus();
+    expect(save).toBeDisabled();
+    await user.tab({ shift: true });
+    expect(vertical).toHaveFocus();
+    await user.tab();
+    expect(close).toHaveFocus();
+    await user.tab();
+    expect(horizontal).toHaveFocus();
+    await user.selectOptions(horizontal, "timestamp");
+    await user.tab();
+    expect(vertical).toHaveFocus();
+    await user.selectOptions(vertical, "speed");
+    expect(save).toBeEnabled();
+    await user.tab();
+    expect(save).toHaveFocus();
+    await user.tab();
+    expect(close).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(save).toHaveFocus();
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Axis Values" })).not.toBeInTheDocument());
+    expect(screen.getByRole("heading", { name: "Speed / Record timestamp (raw)" })).toBeVisible();
+    expect(options).toHaveFocus();
+
+    await user.keyboard("{Enter}{ArrowDown}{Enter}");
+    expect(await screen.findByRole("dialog", { name: "Axis Values" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "X" })).toHaveFocus();
+    await user.keyboard(" ");
+    expect(screen.queryByRole("dialog", { name: "Axis Values" })).not.toBeInTheDocument();
+    expect(options).toHaveFocus();
+    await user.keyboard("{Enter}{ArrowDown}{Enter}{Escape}");
+    expect(screen.queryByRole("dialog", { name: "Axis Values" })).not.toBeInTheDocument();
+    expect(options).toHaveFocus();
+  });
+
+  it("announces a pending axis save and restores controls when it ends", async () => {
+    const user = userEvent.setup();
+    let finish!: (value: boolean) => void;
+    const pending = new Promise<boolean>((resolve) => { finish = resolve; });
+    const onSave = vi.fn(() => pending);
+    const onClose = vi.fn();
+    const { rerender } = render(<AxisValuesDialog
+      selection={{ horizontalDataField: "timestamp", verticalDataField: "speed" }}
+      busy={false}
+      errorMessage={null}
+      onSave={onSave}
+      onClose={onClose}
+    />);
+    const dialog = screen.getByRole("dialog", { name: "Axis Values" });
+    const close = within(dialog).getByRole("button", { name: "X" });
+    await user.tab({ shift: true });
+    const save = within(dialog).getByRole("button", { name: "Save" });
+    expect(save).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(onSave).toHaveBeenCalledWith({ horizontalDataField: "timestamp", verticalDataField: "speed" });
+    expect(dialog).toHaveAttribute("aria-busy", "true");
+    expect(within(dialog).getByRole("status")).toHaveTextContent("Refreshing chart...");
+    expect(within(dialog).getByRole("combobox", { name: "Horiz." })).toBeDisabled();
+    expect(within(dialog).getByRole("combobox", { name: "Vert." })).toBeDisabled();
+    expect(save).toBeDisabled();
+    expect(close).toHaveAttribute("aria-disabled", "true");
+    await user.keyboard("{Escape}");
+    expect(onClose).not.toHaveBeenCalled();
+
+    await act(async () => { finish(false); await pending; });
+    expect(dialog).toHaveAttribute("aria-busy", "false");
+    expect(within(dialog).queryByRole("status")).not.toBeInTheDocument();
+    expect(save).toBeEnabled();
+    expect(close).toHaveAttribute("aria-disabled", "false");
+
+    rerender(<AxisValuesDialog
+      selection={{ horizontalDataField: "timestamp", verticalDataField: "speed" }}
+      busy={false}
+      errorMessage="Chart refresh failed. Retry."
+      onSave={onSave}
+      onClose={onClose}
+    />);
+    close.focus();
+    await user.tab();
+    expect(within(dialog).getByRole("combobox", { name: "Horiz." })).toHaveFocus();
+    await user.tab();
+    expect(within(dialog).getByRole("combobox", { name: "Vert." })).toHaveFocus();
+    await user.tab();
+    expect(within(dialog).getByRole("button", { name: "Retry chart refresh" })).toHaveFocus();
+    await user.tab();
+    expect(save).toHaveFocus();
+    await user.tab();
+    expect(close).toHaveFocus();
+  });
+
   it("operates the workspace menus by keyboard and toggles the Data Area grid", async () => {
     const user = userEvent.setup();
     render(<ActivityScreen />);
