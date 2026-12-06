@@ -3,6 +3,7 @@ import {
   clampPanelPosition,
   createDefaultPanelSetup,
   dragPanel,
+  isPanelSetupDirty,
   normalizePanelTitle,
   resizePanel,
   truncatePanelTitle,
@@ -46,6 +47,20 @@ describe("createDefaultPanelSetup", () => {
       verticalDataField: null,
       source: { handleId: null, fileName: null },
     });
+  });
+});
+
+describe("axis setup dirtiness", () => {
+  const legacy = createDefaultPanelSetup({ widthPx: 800, heightPx: 600 });
+  const configured = { ...legacy, horizontalDataField: "distance", verticalDataField: "enhanced_speed" };
+
+  it("compares horizontal and vertical selections independently, including null legacy values", () => {
+    expect(isPanelSetupDirty({ ...legacy }, legacy)).toBe(false);
+    expect(isPanelSetupDirty({ ...legacy, horizontalDataField: "distance" }, legacy)).toBe(true);
+    expect(isPanelSetupDirty({ ...legacy, verticalDataField: "enhanced_speed" }, legacy)).toBe(true);
+    expect(isPanelSetupDirty({ ...configured, horizontalDataField: null }, configured)).toBe(true);
+    expect(isPanelSetupDirty({ ...configured, verticalDataField: null }, configured)).toBe(true);
+    expect(isPanelSetupDirty({ ...configured }, configured)).toBe(false);
   });
 });
 

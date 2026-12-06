@@ -57,6 +57,7 @@ function genericActivity(fileName: string, missing?: "distance" | "enhanced_spee
     records: [{
       recordIndex: 0,
       fields: {
+        timestamp: { kind: "timestamp", value: new Date("2024-01-01T00:00:00Z") },
         distance: missing === "distance" ? { kind: "missing" } : { kind: "number", value: 10, unit: "m" },
         enhanced_speed: missing === "enhanced_speed"
           ? { kind: "missing" } : { kind: "number", value: 4, unit: "m/s" },
@@ -119,6 +120,23 @@ async function editTitle(user: ReturnType<typeof userEvent.setup>, title: string
   await user.tab();
 }
 
+async function applyAxes(user: ReturnType<typeof userEvent.setup>, horizontal: string, vertical: string) {
+  await user.click(screen.getByRole("button", { name: "Options" }));
+  await user.click(screen.getByRole("menuitem", { name: "Axis Values" }));
+  const dialog = await screen.findByRole("dialog", { name: "Axis Values" });
+  await user.selectOptions(within(dialog).getByRole("combobox", { name: "Horiz." }), horizontal);
+  await user.selectOptions(within(dialog).getByRole("combobox", { name: "Vert." }), vertical);
+  await user.click(within(dialog).getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Axis Values" })).not.toBeInTheDocument());
+}
+
+function expectChartAxes(horizontal: string, vertical: string) {
+  const chart = screen.getByRole("img", { name: `Speed chart for ${saved.source.fileName}` });
+  expect(JSON.parse(chart.getAttribute("data-selection") ?? "null")).toEqual({
+    horizontalDataField: horizontal, verticalDataField: vertical,
+  });
+}
+
 function closingIsBlocked() {
   const event = new Event("beforeunload", { cancelable: true });
   window.dispatchEvent(event);
@@ -148,6 +166,86 @@ afterEach(() => {
 });
 
 describe("panel setup persistence (T024)", () => {
+  describe("axis persistence (T035)", () => {
+    beforeEach(() => {
+      fetchMock.mockImplementation(async () => Response.json(configured));
+      vi.mocked(parseFitActivity).mockImplementation(async (fileName) => genericActivity(fileName));
+    });
+
+    it("keeps a declined axis change dirty without writing and restores the committed pair after reload", async () => {
+      const user = userEvent.setup();
+      const view = render(<ActivityScreen />);
+      await screen.findByRole("img", { name: `Speed chart for ${saved.source.fileName}` });
+      expect(closingIsBlocked()).toBe(false);
+      await applyAxes(user, "timestamp", "distance");
+      await editTitle(user, saved.title);
+      expectChartAxes("timestamp", "distance");
+      expect(closingIsBlocked()).toBe(true);
+      const dialog = await chooseSave(user);
+      expect(putCalls()).toHaveLength(0);
+      await user.click(within(dialog).getByRole("button", { name: /cancel|no|decline/i }));
+      expectChartAxes("timestamp", "distance");
+      expect(closingIsBlocked()).toBe(true);
+      expect(putCalls()).toHaveLength(0);
+
+      view.unmount();
+      render(<ActivityScreen />);
+      await screen.findByRole("img", { name: `Speed chart for ${saved.source.fileName}` });
+      expectChartAxes("distance", "enhanced_speed");
+      expect(closingIsBlocked()).toBe(false);
+      expect(putCalls()).toHaveLength(0);
+    });
+
+    it("retries a failed axis save without replacing the committed pair, then restores the successful save", async () => {
+      const user = userEvent.setup();
+      let committed = { ...configured };
+      let writes = 0;
+      fetchMock.mockImplementation(async (_input, init) => {
+        if (init?.method !== "PUT") return Response.json(committed);
+        if (++writes === 1) return Response.json(
+          { title: "Save unavailable", status: 503 }, { status: 503 },
+        );
+        committed = { ...committed, ...JSON.parse(String(init.body)) };
+        return Response.json(committed);
+      });
+      const view = render(<ActivityScreen />);
+      await screen.findByRole("img", { name: `Speed chart for ${saved.source.fileName}` });
+      await applyAxes(user, "timestamp", "distance");
+      await editTitle(user, saved.title);
+      expect(closingIsBlocked()).toBe(true);
+
+      let dialog = await chooseSave(user);
+      await user.click(within(dialog).getByRole("button", { name: "Confirm save" }));
+      const error = await screen.findByRole("alertdialog");
+      expect(error).toHaveTextContent(/save|retry/i);
+      expect(committed.horizontalDataField).toBe("distance");
+      expect(committed.verticalDataField).toBe("enhanced_speed");
+      expectChartAxes("timestamp", "distance");
+      expect(closingIsBlocked()).toBe(true);
+      expect(JSON.parse(String(putCalls()[0][1]?.body))).toMatchObject({
+        title: saved.title, x: saved.x, y: saved.y, width: saved.width, height: saved.height,
+        horizontalDataField: "timestamp", verticalDataField: "distance", source: saved.source,
+      });
+      expect(Object.keys(JSON.parse(String(putCalls()[0][1]?.body))).sort()).toEqual([
+        "height", "horizontalDataField", "source", "title", "verticalDataField", "width", "x", "y",
+      ]);
+      await user.click(within(error).getByRole("button", { name: "Dismiss" }));
+      dialog = await chooseSave(user);
+      await user.click(within(dialog).getByRole("button", { name: "Confirm save" }));
+      await waitFor(() => expect(closingIsBlocked()).toBe(false));
+      expect(putCalls()).toHaveLength(2);
+      expect(putCalls()[0][1]?.body).toEqual(putCalls()[1][1]?.body);
+      expect(committed.horizontalDataField).toBe("timestamp");
+      expect(committed.verticalDataField).toBe("distance");
+
+      view.unmount();
+      render(<ActivityScreen />);
+      await screen.findByRole("img", { name: `Speed chart for ${saved.source.fileName}` });
+      expectChartAxes("timestamp", "distance");
+      expect(closingIsBlocked()).toBe(false);
+    });
+  });
+
   it("keeps first use blank and performs no write before Save confirmation", async () => {
     fetchMock.mockResolvedValue(new Response(null, { status: 404 }));
     render(<ActivityScreen />);
