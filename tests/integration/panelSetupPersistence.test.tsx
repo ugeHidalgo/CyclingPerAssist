@@ -32,6 +32,8 @@ const saved = {
   ownerId: "default",
   title: "Saved ride",
   x: 0, y: 20, width: 500, height: 260,
+  horizontalDataField: null,
+  verticalDataField: null,
   source: { fileName: "authorized-activity.fit", handleId: "d30a23ec-98fd-4a0a-bd9a-78b327702a70" },
 };
 const fetchMock = vi.fn<typeof fetch>();
@@ -232,7 +234,8 @@ describe("panel setup persistence (T024)", () => {
     const [, init] = putCalls()[0];
     const metadata = JSON.parse(String(init?.body));
     expect(metadata).toEqual({
-      title: "First save", x: 0, y: 0, width: expect.any(Number), height: expect.any(Number), source: null,
+      title: "First save", x: 0, y: 0, width: expect.any(Number), height: expect.any(Number),
+      horizontalDataField: null, verticalDataField: null, source: null,
     });
     expect(closingIsBlocked()).toBe(true);
     commit(Response.json({ ...metadata, id: saved.id, ownerId: "default" }));

@@ -24,6 +24,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         setup.Property(panel => panel.YPx).HasColumnName("y_px");
         setup.Property(panel => panel.WidthPx).HasColumnName("width_px");
         setup.Property(panel => panel.HeightPx).HasColumnName("height_px");
+        setup.Property(panel => panel.HorizontalDataField).HasColumnName("horizontal_data_field");
+        setup.Property(panel => panel.VerticalDataField).HasColumnName("vertical_data_field");
         setup.Property(panel => panel.SourceHandleId).HasColumnName("source_handle_id");
         setup.Property(panel => panel.SourceFileName).HasColumnName("source_file_name");
     }

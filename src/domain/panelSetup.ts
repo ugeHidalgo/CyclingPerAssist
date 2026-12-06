@@ -29,6 +29,8 @@ export interface PanelSetup {
   readonly yPx: number;
   readonly widthPx: number;
   readonly heightPx: number;
+  readonly horizontalDataField: string | null;
+  readonly verticalDataField: string | null;
   readonly source: PanelSource;
 }
 
@@ -42,6 +44,8 @@ export function isPanelSetupDirty(current: PanelSetup, saved: PanelSetup | null)
     current.title !== saved.title ||
     current.xPx !== saved.xPx || current.yPx !== saved.yPx ||
     current.widthPx !== saved.widthPx || current.heightPx !== saved.heightPx ||
+    current.horizontalDataField !== saved.horizontalDataField ||
+    current.verticalDataField !== saved.verticalDataField ||
     current.source.fileName !== saved.source.fileName ||
     current.source.handleId !== saved.source.handleId;
 }
@@ -53,6 +57,8 @@ export function createDefaultPanelSetup(dataArea: DataAreaSize): PanelSetup {
     yPx: 0,
     widthPx: Math.max(Math.floor(dataArea.widthPx), MIN_PANEL_SIZE_PX),
     heightPx: Math.max(Math.floor(dataArea.heightPx / 2), MIN_PANEL_SIZE_PX),
+    horizontalDataField: null,
+    verticalDataField: null,
     source: { handleId: null, fileName: null },
   };
 }

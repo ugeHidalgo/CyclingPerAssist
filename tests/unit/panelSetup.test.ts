@@ -16,6 +16,8 @@ describe("createDefaultPanelSetup", () => {
       yPx: 0,
       widthPx: 900,
       heightPx: 300,
+      horizontalDataField: null,
+      verticalDataField: null,
       source: { handleId: null, fileName: null },
     });
   });
@@ -27,6 +29,8 @@ describe("createDefaultPanelSetup", () => {
       yPx: 0,
       widthPx: 200,
       heightPx: 200,
+      horizontalDataField: null,
+      verticalDataField: null,
       source: { handleId: null, fileName: null },
     });
   });
@@ -38,6 +42,8 @@ describe("createDefaultPanelSetup", () => {
       yPx: 0,
       widthPx: 200,
       heightPx: 250,
+      horizontalDataField: null,
+      verticalDataField: null,
       source: { handleId: null, fileName: null },
     });
   });

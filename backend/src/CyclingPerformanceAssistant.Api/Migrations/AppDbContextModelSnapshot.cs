@@ -32,6 +32,10 @@ namespace CyclingPerformanceAssistant.Api.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("height_px");
 
+                    b.Property<string>("HorizontalDataField")
+                        .HasColumnType("text")
+                        .HasColumnName("horizontal_data_field");
+
                     b.Property<string>("OwnerId")
                         .IsRequired()
                         .HasColumnType("text")
@@ -50,6 +54,10 @@ namespace CyclingPerformanceAssistant.Api.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")
                         .HasColumnName("title");
+
+                    b.Property<string>("VerticalDataField")
+                        .HasColumnType("text")
+                        .HasColumnName("vertical_data_field");
 
                     b.Property<int>("WidthPx")
                         .HasColumnType("integer")

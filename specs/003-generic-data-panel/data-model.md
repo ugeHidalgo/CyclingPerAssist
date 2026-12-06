@@ -50,8 +50,9 @@ Missing or unavailable values are represented explicitly as missing, never as ze
 - `horizontalValue`: FieldValue or missing
 - `verticalValue`: FieldValue or missing
 - `sourceRecordIndex`: Source identity
+- `gapBefore`: Whether a source record or pause gap separates this point from the previous plotted point
 - Points are omitted when either selected value is missing.
-- Gaps are retained by not introducing synthetic observations or interpolation.
+- Gaps are retained through `gapBefore` without introducing synthetic observations or interpolation.
 
 ## PanelSetup
 

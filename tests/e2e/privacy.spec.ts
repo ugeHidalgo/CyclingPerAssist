@@ -10,7 +10,11 @@ function assertMetadata(value: unknown) {
   expect(value).not.toBeNull();
   expect(typeof value).toBe("object");
   const metadata = value as Record<string, unknown>;
-  expect(Object.keys(metadata).sort()).toEqual(["height", "source", "title", "width", "x", "y"]);
+  expect(Object.keys(metadata).sort()).toEqual([
+    "height", "horizontalDataField", "source", "title", "verticalDataField", "width", "x", "y",
+  ]);
+  expect(metadata.horizontalDataField === null || typeof metadata.horizontalDataField === "string").toBe(true);
+  expect(metadata.verticalDataField === null || typeof metadata.verticalDataField === "string").toBe(true);
   expect(typeof metadata.title).toBe("string");
   expect(String(metadata.title).length).toBeLessThanOrEqual(200);
   for (const field of ["x", "y", "width", "height"]) {
@@ -122,6 +126,7 @@ test("the privacy boundary rejects extra data, absolute paths, third-party reque
   page.on("request", (request) => requests.push(request));
   const allowed = {
     title: "", x: 0, y: 0, width: 200, height: 200,
+    horizontalDataField: null, verticalDataField: null,
     source: { fileName: "private-activity-marker.fit", handleId: "d30a23ec-98fd-4a0a-bd9a-78b327702a70" },
   };
   async function probe(url: string, method: string, body?: string) {
@@ -336,6 +341,7 @@ test("keeps the saved title visible after reload when the local source is unavai
   await page.route(`**${setupPath}`, (route) => route.fulfill({ json: {
     id: "eb31099b-1c01-4739-8414-371166d52a48", ownerId: "default",
     title: "Saved panel title", x: 0, y: 0, width: 500, height: 260,
+    horizontalDataField: null, verticalDataField: null,
     source: { fileName: "unavailable-activity.fit", handleId: "d30a23ec-98fd-4a0a-bd9a-78b327702a70" },
   } }));
   await page.goto("/");

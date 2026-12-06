@@ -15,6 +15,7 @@ public sealed class PanelSetupApiTests(PanelSetupPostgresFixture postgres)
     internal static JsonObject ValidWrite(string title = "Morning ride") => new()
     {
         ["title"] = title, ["x"] = 12, ["y"] = 24, ["width"] = 640, ["height"] = 320,
+        ["horizontalDataField"] = "distance", ["verticalDataField"] = "enhanced_speed",
         ["source"] = new JsonObject { ["fileName"] = "authorized-activity.fit", ["handleId"] = HandleId }
     };
 
@@ -24,7 +25,8 @@ public sealed class PanelSetupApiTests(PanelSetupPostgresFixture postgres)
         Assert.Equal("application/json", response.Content.Headers.ContentType?.MediaType);
         var body = await response.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal(
-            new[] { "height", "id", "ownerId", "source", "title", "width", "x", "y" },
+            new[] { "height", "horizontalDataField", "id", "ownerId", "source", "title",
+                "verticalDataField", "width", "x", "y" },
             body.EnumerateObject().Select(property => property.Name).Order().ToArray());
         Assert.Equal("default", body.GetProperty("ownerId").GetString());
         Assert.True(Guid.TryParse(body.GetProperty("id").GetString(), out var id));
@@ -86,6 +88,10 @@ public sealed class PanelSetupApiTests(PanelSetupPostgresFixture postgres)
             ("title", null), ("x", JsonValue.Create(-1)), ("y", JsonValue.Create(-1)),
             ("width", JsonValue.Create(199)), ("height", JsonValue.Create(199)),
             ("x", JsonValue.Create(1.5)), ("height", JsonValue.Create("200")),
+            ("horizontalDataField", JsonValue.Create("position_lat")),
+            ("horizontalDataField", JsonValue.Create("unrecognized_field")),
+            ("verticalDataField", JsonValue.Create("gps_accuracy")),
+            ("verticalDataField", JsonValue.Create("unrecognized_field")),
             ("ownerId", JsonValue.Create("another-owner")),
             ("id", JsonValue.Create(Guid.NewGuid().ToString())),
             ("telemetry", new JsonArray(1, 2, 3))
@@ -145,6 +151,34 @@ public sealed class PanelSetupApiTests(PanelSetupPostgresFixture postgres)
         Assert.Equal("", saved.GetProperty("title").GetString());
         Assert.Equal(200, saved.GetProperty("width").GetInt32());
         Assert.Equal(200, saved.GetProperty("height").GetInt32());
+    }
+
+    [Fact]
+    public async Task LegacyNullAxesAreAcceptedAndRestoredWithoutInference()
+    {
+        await using var host = await postgres.CreateHostAsync();
+        using var client = host.CreateClient();
+        var write = ValidWrite();
+        write["horizontalDataField"] = null;
+        write["verticalDataField"] = null;
+        var saved = await ReadCommittedAsync(await client.PutAsJsonAsync(Endpoint, write));
+        Assert.Equal(JsonValueKind.Null, saved.GetProperty("horizontalDataField").ValueKind);
+        Assert.Equal(JsonValueKind.Null, saved.GetProperty("verticalDataField").ValueKind);
+        var restored = await ReadCommittedAsync(await client.GetAsync(Endpoint));
+        Assert.Equal(JsonValueKind.Null, restored.GetProperty("horizontalDataField").ValueKind);
+        Assert.Equal(JsonValueKind.Null, restored.GetProperty("verticalDataField").ValueKind);
+    }
+
+    [Fact]
+    public async Task SetupResponsesExposeOnlyApprovedMetadataIncludingAxisIdentifiers()
+    {
+        await using var host = await postgres.CreateHostAsync();
+        using var client = host.CreateClient();
+        var saved = await ReadCommittedAsync(await client.PutAsJsonAsync(Endpoint, ValidWrite()));
+        Assert.Equal("distance", saved.GetProperty("horizontalDataField").GetString());
+        Assert.Equal("enhanced_speed", saved.GetProperty("verticalDataField").GetString());
+        Assert.DoesNotContain("observations", saved.ToString(), StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("absolutePath", saved.ToString(), StringComparison.OrdinalIgnoreCase);
     }
 
     [Theory]

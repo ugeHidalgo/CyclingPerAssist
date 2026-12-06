@@ -24,18 +24,18 @@
 
 **CRITICAL**: No user story implementation starts until this phase is complete.
 
-- [ ] T004 Add the fixed AxisFieldIdentifier, AxisFieldDefinition, FieldValue, AxisSelection, ActivityObservation, and ChartPoint types from `data-model.md` in `src/domain/activity.ts`
-- [ ] T005 Add exact horizontal and grouped vertical field inventories, labels, units, categories, and exclusions to `src/domain/axisFields.ts`
-- [ ] T006 [P] Extend `src/domain/panelSetup.ts` with nullable `AxisSelection.horizontalDataField` and `AxisSelection.verticalDataField` constrained as data-model.md `AxisSelection.horizontalDataField`/`AxisSelection.verticalDataField` and include both fields in dirty-state comparison
-- [ ] T007 [P] Extend generic chart projection helpers in `src/domain/timeline.ts` to omit points missing either selected value and preserve source/gap information from data-model.md `ChartPoint.horizontalValue`, `ChartPoint.verticalValue`, and `ChartPoint.sourceRecordIndex`
-- [ ] T008 [P] Add failing unit coverage for exact axis inventories and exclusions in `tests/unit/axisFields.test.ts`
-- [ ] T009 [P] Add failing unit coverage for chart point projection, missing-value omission, gaps, duplicate values, and same-field axes in `tests/unit/timeline.test.ts`
-- [ ] T010 [P] Extend API request/response parsing in `src/services/panelSetupApi.ts` for the nullable `PanelSetup.horizontalDataField` and `PanelSetup.verticalDataField` fields from `data-model.md`
-- [ ] T011 [P] Extend backend setup contracts in `backend/src/CyclingPerformanceAssistant.Api/Contracts/PanelSetupContracts.cs` for `HorizontalDataField` and `VerticalDataField` validation, legacy null values, unknown identifiers, and privacy boundaries
-- [ ] T012 [P] Extend `backend/src/CyclingPerformanceAssistant.Api/Data/PanelSetup.cs` and `backend/src/CyclingPerformanceAssistant.Api/Data/AppDbContext.cs` with nullable `horizontal_data_field` and `vertical_data_field` columns
-- [ ] T013 Create an EF migration in `backend/src/CyclingPerformanceAssistant.Api/Migrations/` for nullable horizontal and vertical axis columns and update the model snapshot
-- [ ] T014 [P] Extend setup API unit tests in `tests/unit/panelSetupApi.test.ts` for accepted null/valid axes, invalid/unknown/excluded identifiers, and privacy-safe payload shape
-- [ ] T015 [P] Extend backend API tests in `backend/tests/CyclingPerformanceAssistant.Api.Tests/PanelSetupApiTests.cs` for nullable legacy axes, valid axes, excluded/unknown identifiers, restoration, and unchanged privacy fields
+- [X] T004 Add the fixed AxisFieldIdentifier, AxisFieldDefinition, FieldValue, AxisSelection, ActivityObservation, and ChartPoint types from `data-model.md` in `src/domain/activity.ts`
+- [X] T005 Add exact horizontal and grouped vertical field inventories, labels, units, categories, and exclusions to `src/domain/axisFields.ts`
+- [X] T006 [P] Extend `src/domain/panelSetup.ts` with nullable `AxisSelection.horizontalDataField` and `AxisSelection.verticalDataField` constrained as data-model.md `AxisSelection.horizontalDataField`/`AxisSelection.verticalDataField` and include both fields in dirty-state comparison
+- [X] T007 [P] Extend generic chart projection helpers in `src/domain/timeline.ts` to omit points missing either selected value and preserve source/gap information from data-model.md `ChartPoint.horizontalValue`, `ChartPoint.verticalValue`, `ChartPoint.sourceRecordIndex`, and `ChartPoint.gapBefore`
+- [X] T008 [P] Add failing unit coverage for exact axis inventories and exclusions in `tests/unit/axisFields.test.ts`
+- [X] T009 [P] Add failing unit coverage for chart point projection, missing-value omission, gaps, duplicate values, and same-field axes in `tests/unit/timeline.test.ts`
+- [X] T010 [P] Extend API request/response parsing in `src/services/panelSetupApi.ts` for the nullable `PanelSetup.horizontalDataField` and `PanelSetup.verticalDataField` fields from `data-model.md`
+- [X] T011 [P] Extend backend setup contracts in `backend/src/CyclingPerformanceAssistant.Api/Contracts/PanelSetupContracts.cs` for `HorizontalDataField` and `VerticalDataField` validation, legacy null values, unknown identifiers, and privacy boundaries
+- [X] T012 [P] Extend `backend/src/CyclingPerformanceAssistant.Api/Data/PanelSetup.cs` and `backend/src/CyclingPerformanceAssistant.Api/Data/AppDbContext.cs` with nullable `horizontal_data_field` and `vertical_data_field` columns
+- [X] T013 Create an EF migration in `backend/src/CyclingPerformanceAssistant.Api/Migrations/` for nullable horizontal and vertical axis columns and update the model snapshot
+- [X] T014 [P] Extend setup API unit tests in `tests/unit/panelSetupApi.test.ts` for accepted null/valid axes, invalid/unknown/excluded identifiers, and privacy-safe payload shape
+- [X] T015 [P] Extend backend API tests in `backend/tests/CyclingPerformanceAssistant.Api.Tests/PanelSetupApiTests.cs` for nullable legacy axes, valid axes, excluded/unknown identifiers, restoration, and unchanged privacy fields
 
 **Checkpoint**: Shared axis inventories, generic observation types, setup fields, and persistence contracts are ready.
 
