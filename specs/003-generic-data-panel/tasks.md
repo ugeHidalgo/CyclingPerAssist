@@ -152,10 +152,10 @@
 
 ### Implementation for User Story 5
 
-- [ ] T052 [P] [US5] Implement keyboard and focus management in `src/components/DataPanel/AxisValuesDialog.tsx` for Tab, Escape, dropdown operation, Save, X, and focus restoration
-- [ ] T053 [US5] Extend `src/app/ActivityScreen.tsx` to apply an axis refresh under the existing inert/loading pattern and restore interaction on success/failure
-- [ ] T054 [US5] Update `src/styles/theme.css` for Axis Values modal, control, focus, disabled, and loading-state presentation consistent with existing data-panel styles
-- [ ] T055 [US5] Update `src/app/ActivityScreen.tsx` failure reporting to expose a clear field/refresh error and available retry
+- [X] T052 [P] [US5] Implement keyboard and focus management in `src/components/DataPanel/AxisValuesDialog.tsx` for Tab, Escape, dropdown operation, Save, X, and focus restoration
+- [X] T053 [US5] Extend `src/app/ActivityScreen.tsx` to apply an axis refresh under the existing inert/loading pattern and restore interaction on success/failure
+- [X] T054 [US5] Update `src/styles/theme.css` for Axis Values modal, control, focus, disabled, and loading-state presentation consistent with existing data-panel styles
+- [X] T055 [US5] Update `src/app/ActivityScreen.tsx` failure reporting to expose a clear field/refresh error and available retry
 
 **Checkpoint**: User Story 5 is independently accessible and recoverable.
 

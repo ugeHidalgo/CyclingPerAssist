@@ -158,6 +158,9 @@ describe("activity screen accessibility", () => {
     expect(within(dialog).getByRole("combobox", { name: "Vert." })).toBeDisabled();
     expect(save).toBeDisabled();
     expect(close).toHaveAttribute("aria-disabled", "true");
+    expect(close).toHaveFocus();
+    await user.tab();
+    expect(close).toHaveFocus();
     await user.keyboard("{Escape}");
     expect(onClose).not.toHaveBeenCalled();
 
@@ -185,6 +188,49 @@ describe("activity screen accessibility", () => {
     expect(save).toHaveFocus();
     await user.tab();
     expect(close).toHaveFocus();
+  });
+
+  it("offers a keyboard-accessible retry after an unexpected dialog save failure", async () => {
+    const user = userEvent.setup();
+    const onSave = vi.fn()
+      .mockRejectedValueOnce(new Error("Projection failed"))
+      .mockResolvedValueOnce(true);
+    const onClose = vi.fn();
+    render(<AxisValuesDialog
+      selection={{ horizontalDataField: "timestamp", verticalDataField: "speed" }}
+      busy={false}
+      errorMessage={null}
+      onSave={onSave}
+      onClose={onClose}
+    />);
+    const dialog = screen.getByRole("dialog", { name: "Axis Values" });
+    await user.tab({ shift: true });
+    await user.keyboard("{Enter}");
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("Projection failed");
+    const retry = within(dialog).getByRole("button", { name: "Retry chart refresh" });
+    expect(retry).toBeEnabled();
+    await user.tab({ shift: true });
+    await user.tab({ shift: true });
+    expect(retry).toHaveFocus();
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    expect(onSave).toHaveBeenCalledTimes(2);
+  });
+
+  it("disables retry when the axis draft is incomplete", async () => {
+    const user = userEvent.setup();
+    render(<AxisValuesDialog
+      selection={{ horizontalDataField: "timestamp", verticalDataField: null }}
+      busy={false}
+      errorMessage="Chart refresh failed. Retry."
+      onSave={vi.fn()}
+      onClose={vi.fn()}
+    />);
+    const dialog = screen.getByRole("dialog", { name: "Axis Values" });
+    const retry = within(dialog).getByRole("button", { name: "Retry chart refresh" });
+    expect(retry).toBeDisabled();
+    await user.selectOptions(within(dialog).getByRole("combobox", { name: "Vert." }), "speed");
+    expect(retry).toBeEnabled();
   });
 
   it("operates the workspace menus by keyboard and toggles the Data Area grid", async () => {
