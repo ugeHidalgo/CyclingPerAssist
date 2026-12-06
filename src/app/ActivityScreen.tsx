@@ -45,10 +45,10 @@ function describeWarning(warning: ActivityWarning): string {
   const recordLabel = warning.count === 1 ? "record" : "records";
 
   if (warning.type === "omitted-timestamp-less-records") {
-    return `Omitted ${warning.count} ${recordLabel} without timestamps.`;
+    return `Omitted ${warning.count} ${recordLabel} without timestamps from the elapsed-time timeline.`;
   }
 
-  return `Speed is missing from ${warning.count} ${recordLabel}; the chart shows a gap.`;
+  return `Speed is missing from ${warning.count} ${recordLabel}.`;
 }
 
 interface PendingActivityHandle {
@@ -293,7 +293,6 @@ export function ActivityScreen() {
     const previousSource = successfulSource.current;
     const previousPending = pendingHandle.current;
     pendingHandle.current = null;
-    setAxisWarnings([]);
     setAxisRefreshError(null);
     setPanelSource({
       status: "available",

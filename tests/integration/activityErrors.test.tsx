@@ -4,10 +4,26 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ActivityScreen } from "../../src/app/ActivityScreen.tsx";
+import * as fitActivity from "../../src/adapters/fitActivity.ts";
+import type { AxisSelection, ChartPoint, SelectedActivity } from "../../src/domain/activity.ts";
+
+vi.mock("../../src/components/SpeedChart.tsx", async () => {
+  const { createElement } = await import("react");
+  return {
+    SpeedChart: ({ activity, selection, points }: {
+      activity: SelectedActivity; selection: AxisSelection; points?: readonly ChartPoint[];
+    }) => createElement("figure", {
+      "aria-label": `Chart for ${activity.fileName}`,
+      "data-selection": JSON.stringify(selection),
+      "data-points": JSON.stringify(points),
+    }),
+  };
+});
 
 beforeEach(() => vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 404 }))));
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -82,11 +98,50 @@ describe("activity import errors", () => {
     );
   });
 
-  it("explains missing usable speed without publishing an activity", async () => {
-    await expectFileError(
-      await loadFixture("no-speed.fit"),
-      /speed/i,
-    );
+  it("loads an activity without speed and warns when speed is selected", async () => {
+    const user = userEvent.setup();
+    render(<ActivityScreen />);
+    await user.upload(screen.getByLabelText("Activity file"), await loadFixture("no-speed.fit"));
+    await screen.findByText("no-speed.fit", { exact: true });
+    await user.click(screen.getByRole("button", { name: "Options" }));
+    await user.click(screen.getByRole("menuitem", { name: "Axis Values" }));
+    const axes = await screen.findByRole("dialog", { name: "Axis Values" });
+    await user.selectOptions(within(axes).getByRole("combobox", { name: "Horiz." }), "timestamp");
+    await user.selectOptions(within(axes).getByRole("combobox", { name: "Vert." }), "speed");
+    await user.click(within(axes).getByRole("button", { name: "Save" }));
+    expect(await screen.findByRole("button", { name: "Activity warnings" }))
+      .toHaveAccessibleDescription(/no usable data for speed/i);
+    expect(screen.queryByRole("figure")).not.toBeInTheDocument();
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  });
+
+  it("loads a real replacement without speed, warns for the old pair, and permits a compatible pair", async () => {
+    const user = userEvent.setup();
+    render(<ActivityScreen />);
+    await user.upload(screen.getByLabelText("Activity file"), await loadFixture("valid-activity.fit"));
+    await screen.findByText("valid-activity.fit", { exact: true });
+    await user.click(screen.getByRole("button", { name: "Options" }));
+    await user.click(screen.getByRole("menuitem", { name: "Axis Values" }));
+    let axes = await screen.findByRole("dialog", { name: "Axis Values" });
+    await user.selectOptions(within(axes).getByRole("combobox", { name: "Horiz." }), "timestamp");
+    await user.selectOptions(within(axes).getByRole("combobox", { name: "Vert." }), "speed");
+    await user.click(within(axes).getByRole("button", { name: "Save" }));
+    await screen.findByRole("figure", { name: "Chart for valid-activity.fit" });
+
+    await user.upload(screen.getByLabelText("Activity file"), await loadFixture("no-speed.fit"));
+    await screen.findByText("no-speed.fit", { exact: true });
+    expect(await screen.findByRole("button", { name: "Activity warnings" }))
+      .toHaveAccessibleDescription(/no usable data for speed/i);
+    expect(screen.queryByRole("figure")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Options" }));
+    await user.click(screen.getByRole("menuitem", { name: "Axis Values" }));
+    axes = await screen.findByRole("dialog", { name: "Axis Values" });
+    expect(within(axes).getByRole("combobox", { name: "Horiz." })).toHaveValue("timestamp");
+    expect(within(axes).getByRole("combobox", { name: "Vert." })).toHaveValue("speed");
+    await user.selectOptions(within(axes).getByRole("combobox", { name: "Vert." }), "timestamp");
+    await user.click(within(axes).getByRole("button", { name: "Save" }));
+    expect(await screen.findByRole("figure", { name: "Chart for no-speed.fit" })).toBeInTheDocument();
   });
 
   it("explains recoverable file read failures", async () => {
@@ -130,4 +185,63 @@ describe("activity import errors", () => {
     expect(screen.getByText(valid.name, { exact: true })).toBeInTheDocument();
     expect(screen.queryByRole("figure")).not.toBeInTheDocument();
   });
+
+  it.each(["read", "parse"] as const)(
+    "preserves the successful source and chart after a replacement %s failure and permits retry",
+    async (failure) => {
+      const user = userEvent.setup();
+      const parseRealFit = fitActivity.parseFitActivity;
+      vi.spyOn(fitActivity, "parseFitActivity").mockImplementation(async (fileName, bytes) => ({
+        ...await parseRealFit(fileName, bytes),
+        records: [{
+          recordIndex: 0,
+          fields: {
+            distance: { kind: "number", value: 10, unit: "m" },
+            enhanced_speed: { kind: "number", value: 4, unit: "m/s" },
+          },
+        }],
+      }));
+      const valid = await loadFixture("valid-activity.fit");
+      render(<ActivityScreen />);
+      await user.upload(screen.getByLabelText("Activity file"), valid);
+      await screen.findByText(valid.name, { exact: true });
+
+      await user.click(screen.getByRole("button", { name: "Options" }));
+      await user.click(screen.getByRole("menuitem", { name: "Axis Values" }));
+      const axes = await screen.findByRole("dialog", { name: "Axis Values" });
+      await user.selectOptions(within(axes).getByRole("combobox", { name: "Horiz." }), "distance");
+      await user.selectOptions(within(axes).getByRole("combobox", { name: "Vert." }), "enhanced_speed");
+      await user.click(within(axes).getByRole("button", { name: "Save" }));
+      const chart = await screen.findByRole("figure", { name: `Chart for ${valid.name}` });
+      const selection = chart.getAttribute("data-selection");
+      const points = chart.getAttribute("data-points");
+      expect(JSON.parse(selection ?? "null")).toEqual({
+        horizontalDataField: "distance", verticalDataField: "enhanced_speed",
+      });
+      expect(JSON.parse(points ?? "null")).toMatchObject([{
+        horizontalValue: { kind: "number", value: 10 },
+        verticalValue: { kind: "number", value: 4 },
+      }]);
+
+      const bad = createFile("replacement.fit", new TextEncoder().encode("invalid FIT").buffer);
+      if (failure === "read") Object.defineProperty(bad, "arrayBuffer", {
+        value: vi.fn().mockRejectedValue(new Error("Operating system read error")),
+      });
+      await user.upload(screen.getByLabelText("Activity file"), bad);
+      const error = await screen.findByRole("alertdialog", { name: "Activity import failed" });
+      expect(error).toHaveTextContent(failure === "read" ? /could not be read.*try again/i : /invalid|not a valid/i);
+      expect(screen.getByText(valid.name, { exact: true })).toBeInTheDocument();
+      const retained = screen.getByRole("figure", { name: `Chart for ${valid.name}` });
+      expect(retained).toHaveAttribute("data-selection", selection);
+      expect(retained).toHaveAttribute("data-points", points);
+
+      await user.click(within(error).getByRole("button", { name: "Dismiss" }));
+      const retry = new File([await valid.arrayBuffer()], "retry.fit");
+      await user.upload(screen.getByLabelText("Activity file"), retry);
+      const retried = await screen.findByRole("figure", { name: "Chart for retry.fit" });
+      expect(screen.getByText("retry.fit", { exact: true })).toBeInTheDocument();
+      expect(retried).toHaveAttribute("data-selection", selection);
+      expect(retried).toHaveAttribute("data-points", points);
+    },
+  );
 });
