@@ -22,7 +22,7 @@ Use the existing Vite/API development configuration to connect the frontend to t
 1. Open with no saved setup. Select a FIT file and confirm the chart stays blank until both axes are saved.
 2. Open Axis Values. Verify Horiz. has `timestamp`, `time_from_course`, and `distance`; verify Vert. uses the three fixed groups and every approved field.
 3. Change the draft axis pair and close with X. Confirm the chart and setup pair remain unchanged.
-4. Save a valid pair. Confirm it applies in memory and that no API Save request occurs until the existing panel Save is chosen.
+4. Save a valid pair. Confirm it applies in memory, sets the panel title to `Vertical label / Horizontal label`, and makes no API Save request until the existing panel Save is chosen.
 5. Confirm panel Save. Verify the setup request includes `horizontalDataField` and `verticalDataField` and no activity observations or absolute paths.
 6. Replace the file with a compatible FIT file. Confirm the same pair is reused.
 7. Replace the file with a file lacking either field. Confirm the chart is blank and the unavailable field warning is clear.

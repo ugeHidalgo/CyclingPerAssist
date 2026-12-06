@@ -67,6 +67,11 @@ function sameAxisSelection(left: AxisSelection, right: AxisSelection): boolean {
     left.verticalDataField === right.verticalDataField;
 }
 
+function axisFieldName(fieldId: string): string {
+  return [...HORIZONTAL_AXIS_FIELDS, ...VERTICAL_AXIS_FIELDS]
+    .find((field) => field.id === fieldId)?.label ?? fieldId;
+}
+
 export function ActivityScreen() {
   const [state, dispatch] = useReducer(
     transitionImportState,
@@ -470,19 +475,24 @@ export function ActivityScreen() {
     : null;
 
   function describeAxisWarning(warning: AxisWarning): string {
-    const field = [...HORIZONTAL_AXIS_FIELDS, ...VERTICAL_AXIS_FIELDS]
-      .find((candidate) => candidate.id === warning.field);
-    const label = field?.label ?? warning.field;
+    const label = axisFieldName(warning.field);
     return `No usable data for ${label} in the selected activity. Choose another field to display a chart.`;
   }
 
   async function handleAxisSelectionSave(selection: AxisSelection): Promise<boolean> {
     if (axisRefreshing) return false;
+    if (selection.horizontalDataField === null || selection.verticalDataField === null) {
+      setAxisRefreshError(new Error("Choose both horizontal and vertical fields before applying the chart."));
+      return false;
+    }
     if (!activity) {
       setAxisRefreshError(new Error("Select and load an activity before choosing chart axes."));
       return false;
     }
 
+    const generatedTitle = normalizePanelTitle(
+      `${axisFieldName(selection.verticalDataField)} / ${axisFieldName(selection.horizontalDataField)}`,
+    );
     retryAxisSelection.current = selection;
     setAxisRefreshError(null);
     setAxisRefreshing(true);
@@ -494,9 +504,11 @@ export function ActivityScreen() {
       setChartProjection({ activity, selection, points });
       setPanelSetup((current) => ({
         ...current,
+        title: generatedTitle,
         horizontalDataField: selection.horizontalDataField,
         verticalDataField: selection.verticalDataField,
       }));
+      if (titleEditing) setTitleDraft(generatedTitle);
       setAxisWarnings(unavailableFields.map((field): AxisWarning => ({ field, context: "source" })));
       return true;
     } catch (cause) {

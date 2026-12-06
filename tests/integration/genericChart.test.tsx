@@ -141,6 +141,26 @@ afterEach(() => {
 });
 
 describe("generic activity chart", () => {
+  it("generates a vertical-over-horizontal title only when the axis draft is applied", async () => {
+    const user = userEvent.setup();
+    render(<ActivityScreen />);
+    await waitFor(() => expect(screen.queryByText("Loading panel setup...")).not.toBeInTheDocument());
+    await user.upload(
+      screen.getByLabelText("Activity file"),
+      new File(["synthetic FIT"], activity.fileName, { type: "application/octet-stream" }),
+    );
+    await screen.findByText(activity.fileName, { exact: true });
+
+    const dialog = await openAxisDialog(user);
+    await user.selectOptions(within(dialog).getByRole("combobox", { name: "Horiz." }), "distance");
+    await user.selectOptions(within(dialog).getByRole("combobox", { name: "Vert." }), "enhanced_speed");
+    expect(screen.queryByRole("heading", { name: "Enhanced Speed / Distance" })).not.toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Axis Values" })).not.toBeInTheDocument());
+    expect(screen.getByRole("heading", { name: "Enhanced Speed / Distance" })).toBeInTheDocument();
+  });
+
   it("applies selected axes, omits incomplete pairs, preserves gaps, and supports the same field on both axes", async () => {
     const user = userEvent.setup();
     render(<ActivityScreen />);
