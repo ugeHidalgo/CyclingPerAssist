@@ -457,7 +457,8 @@ input {
 
 .import-error-backdrop,
 .about-backdrop,
-.save-backdrop {
+.save-backdrop,
+.axis-values-backdrop {
   position: fixed;
   z-index: 1000;
   inset: 0;
@@ -469,7 +470,8 @@ input {
 
 .import-error-dialog,
 .about-dialog,
-.save-dialog {
+.save-dialog,
+.axis-values-dialog {
   width: min(100%, 32rem);
   margin: 0;
   padding: var(--space-4);
@@ -483,7 +485,8 @@ input {
 
 .import-error-dialog h2,
 .about-dialog h2,
-.save-dialog h2 {
+.save-dialog h2,
+.axis-values-dialog h2 {
   margin: 0 0 var(--space-3);
   font-size: 1.25rem;
 }
@@ -502,7 +505,10 @@ input {
 .import-error-dialog__dismiss,
 .activity-reload,
 .save-dialog__confirm,
-.save-dialog__decline {
+.save-dialog__decline,
+.axis-values-dialog__save,
+.axis-values-dialog__retry,
+.axis-refresh-error button {
   min-height: 2.75rem;
   padding: 0.45rem 0.8rem;
   border: 1px solid var(--color-accent);
@@ -514,7 +520,10 @@ input {
 
 .import-error-dialog__dismiss:hover,
 .activity-reload:hover,
-.save-dialog__confirm:hover {
+.save-dialog__confirm:hover,
+.axis-values-dialog__save:hover:not(:disabled),
+.axis-values-dialog__retry:hover:not(:disabled),
+.axis-refresh-error button:hover:not(:disabled) {
   background-color: var(--color-accent-hover);
 }
 
@@ -523,7 +532,8 @@ input {
 }
 
 .about-dialog,
-.save-dialog {
+.save-dialog,
+.axis-values-dialog {
   position: relative;
   max-height: calc(100vh - 2 * var(--space-3));
   overflow-y: auto;
@@ -544,6 +554,81 @@ input {
 
 .about-dialog h2 {
   padding-right: 1.5rem;
+}
+
+.axis-values-dialog h2 {
+  padding-right: 2rem;
+}
+
+.axis-values-dialog__close {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  color: var(--color-text);
+  background: transparent;
+  cursor: pointer;
+}
+
+.axis-values-dialog__close:hover {
+  background: var(--color-border-subtle);
+}
+
+.axis-values-dialog__field {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0 0 var(--space-3);
+  font-weight: 600;
+}
+
+.axis-values-dialog__field select {
+  min-height: 2.75rem;
+  padding: 0.45rem 0.65rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  color: var(--color-text);
+  background: var(--color-surface);
+  font: inherit;
+}
+
+.axis-values-dialog__actions {
+  margin-top: var(--space-3);
+}
+
+.axis-values-dialog__retry {
+  margin: 0 0 var(--space-2);
+}
+
+.axis-values-dialog__error,
+.axis-refresh-error {
+  margin: var(--space-2) 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-error);
+  border-left-width: 4px;
+  border-radius: var(--radius-control);
+  color: var(--color-error);
+  background: var(--color-error-surface);
+}
+
+.axis-refresh-error p {
+  margin: 0 0 var(--space-2);
+}
+
+.axis-values-dialog__status {
+  margin: 0 0 var(--space-2);
+  color: var(--color-text-muted);
+}
+
+.axis-values-dialog button:disabled,
+.axis-values-dialog__close[aria-disabled="true"] {
+  cursor: wait;
+  opacity: 0.65;
 }
 
 .about-dialog__close {

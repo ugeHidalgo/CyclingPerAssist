@@ -16,7 +16,8 @@ import {
   supportsPersistentActivityFileHandles,
   type RequestableActivityFileHandle,
 } from "../storage/activityFileHandles.ts";
-import type { ActivityWarning } from "../domain/activity.ts";
+import type { ActivityWarning, AxisSelection, AxisWarning, ChartPoint, SelectedActivity } from "../domain/activity.ts";
+import { HORIZONTAL_AXIS_FIELDS, VERTICAL_AXIS_FIELDS } from "../domain/axisFields.ts";
 import { ActivityImportError } from "../domain/importError.ts";
 import {
   initialImportState,
@@ -30,6 +31,7 @@ import {
   type PanelSetup,
   type PanelSourceState,
 } from "../domain/panelSetup.ts";
+import { buildChartPoints, getUnavailableAxisFields } from "../domain/timeline.ts";
 
 function toImportError(error: unknown): ActivityImportError {
   if (error instanceof ActivityImportError) {
@@ -52,6 +54,22 @@ function describeWarning(warning: ActivityWarning): string {
 interface PendingActivityHandle {
   id: string | null;
   handle: FileSystemFileHandle;
+}
+
+interface AppliedChartProjection {
+  readonly activity: SelectedActivity;
+  readonly selection: AxisSelection;
+  readonly points: readonly ChartPoint[];
+}
+
+function sameAxisSelection(left: AxisSelection, right: AxisSelection): boolean {
+  return left.horizontalDataField === right.horizontalDataField &&
+    left.verticalDataField === right.verticalDataField;
+}
+
+function axisFieldName(fieldId: string): string {
+  return [...HORIZONTAL_AXIS_FIELDS, ...VERTICAL_AXIS_FIELDS]
+    .find((field) => field.id === fieldId)?.label ?? fieldId;
 }
 
 export function ActivityScreen() {
@@ -89,11 +107,16 @@ export function ActivityScreen() {
   const [operationError, setOperationError] = useState<{
     error: Error; title: string; message: string;
   } | null>(null);
+  const [axisWarnings, setAxisWarnings] = useState<AxisWarning[]>([]);
+  const [axisRefreshing, setAxisRefreshing] = useState(false);
+  const [axisRefreshError, setAxisRefreshError] = useState<Error | null>(null);
+  const [chartProjection, setChartProjection] = useState<AppliedChartProjection | null>(null);
   const setupRef = useRef(panelSetup);
   setupRef.current = panelSetup;
   const pendingHandle = useRef<PendingActivityHandle | null>(null);
   const successfulSource = useRef<PanelSourceState>({ status: "none" });
   const returnFocus = useRef<HTMLElement | null>(null);
+  const retryAxisSelection = useRef<AxisSelection | null>(null);
 
   function reportOperationError(title: string, cause: unknown, fallback: string) {
     setOperationError({
@@ -270,6 +293,8 @@ export function ActivityScreen() {
     const previousSource = successfulSource.current;
     const previousPending = pendingHandle.current;
     pendingHandle.current = null;
+    setAxisWarnings([]);
+    setAxisRefreshError(null);
     setPanelSource({
       status: "available",
       handleId: null,
@@ -401,11 +426,106 @@ export function ActivityScreen() {
   }
 
   const activity = state.status === "empty" ? null : state.activity;
+  const axisSelection: AxisSelection = {
+    horizontalDataField: panelSetup.horizontalDataField,
+    verticalDataField: panelSetup.verticalDataField,
+  };
+  const currentProjection = chartProjection &&
+    chartProjection.activity === activity &&
+    sameAxisSelection(chartProjection.selection, axisSelection)
+    ? chartProjection
+    : null;
+
+  useEffect(() => {
+    if (!activity || axisSelection.horizontalDataField === null || axisSelection.verticalDataField === null) {
+      setChartProjection(null);
+      setAxisWarnings([]);
+      return;
+    }
+
+    if (chartProjection?.activity === activity &&
+      sameAxisSelection(chartProjection.selection, axisSelection)) return;
+
+    retryAxisSelection.current = axisSelection;
+    try {
+      const records = activity.records ?? [];
+      const points = buildChartPoints(records, axisSelection);
+      const unavailableFields = getUnavailableAxisFields(records, axisSelection);
+      setChartProjection({ activity, selection: axisSelection, points });
+      setAxisWarnings(unavailableFields.map((field): AxisWarning => ({ field, context: "source" })));
+      setAxisRefreshError(null);
+    } catch (cause) {
+      setAxisRefreshError(
+        cause instanceof Error ? cause : new Error("The chart could not be refreshed.", { cause }),
+      );
+    }
+  }, [
+    activity,
+    axisSelection.horizontalDataField,
+    axisSelection.verticalDataField,
+    chartProjection,
+  ]);
   const errorDialogVisible =
     state.status === "error" &&
     state.requestId !== dismissedErrorRequestId;
   const selectedFileName =
     panelSource.status === "none" ? null : panelSource.fileName;
+  const axisRefreshErrorMessage = axisRefreshError
+    ? `Chart refresh failed: ${axisRefreshError.message}. The previously applied axes and chart are unchanged.`
+    : null;
+
+  function describeAxisWarning(warning: AxisWarning): string {
+    const label = axisFieldName(warning.field);
+    return `No usable data for ${label} in the selected activity. Choose another field to display a chart.`;
+  }
+
+  async function handleAxisSelectionSave(selection: AxisSelection): Promise<boolean> {
+    if (axisRefreshing) return false;
+    if (selection.horizontalDataField === null || selection.verticalDataField === null) {
+      setAxisRefreshError(new Error("Choose both horizontal and vertical fields before applying the chart."));
+      return false;
+    }
+    if (!activity) {
+      setAxisRefreshError(new Error("Select and load an activity before choosing chart axes."));
+      return false;
+    }
+
+    const generatedTitle = normalizePanelTitle(
+      `${axisFieldName(selection.verticalDataField)} / ${axisFieldName(selection.horizontalDataField)}`,
+    );
+    retryAxisSelection.current = selection;
+    setAxisRefreshError(null);
+    setAxisRefreshing(true);
+    try {
+      await new Promise<void>((resolve) => window.setTimeout(resolve, 0));
+      const records = activity.records ?? [];
+      const points = buildChartPoints(records, selection);
+      const unavailableFields = getUnavailableAxisFields(records, selection);
+      setChartProjection({ activity, selection, points });
+      setPanelSetup((current) => ({
+        ...current,
+        title: generatedTitle,
+        horizontalDataField: selection.horizontalDataField,
+        verticalDataField: selection.verticalDataField,
+      }));
+      if (titleEditing) setTitleDraft(generatedTitle);
+      setAxisWarnings(unavailableFields.map((field): AxisWarning => ({ field, context: "source" })));
+      return true;
+    } catch (cause) {
+      setAxisRefreshError(
+        cause instanceof Error ? cause : new Error("The chart could not be refreshed.", { cause }),
+      );
+      return false;
+    } finally {
+      setAxisRefreshing(false);
+    }
+  }
+
+  function handleRetryAxisRefresh() {
+    const selection = retryAxisSelection.current;
+    if (selection) void handleAxisSelectionSave(selection);
+  }
+
   function handleEditTitle() {
     setTitleDraft(panelSetup.title);
     setTitleEditing(true);
@@ -476,8 +596,8 @@ export function ActivityScreen() {
     <main className="activity-screen">
       <div
         className="activity-screen__content"
-        inert={setupLoading || restoringActivity || !!savePrompt || !!operationError || aboutOpen || errorDialogVisible || filePickerState !== "closed"}
-        aria-busy={setupLoading || restoringActivity || saving || filePickerState !== "closed"}
+        inert={setupLoading || restoringActivity || axisRefreshing || !!savePrompt || !!operationError || aboutOpen || errorDialogVisible || filePickerState !== "closed"}
+        aria-busy={setupLoading || restoringActivity || axisRefreshing || saving || filePickerState !== "closed"}
       >
         <AreaDataTitle
           gridVisible={gridVisible}
@@ -503,6 +623,7 @@ export function ActivityScreen() {
             selectedFileName={selectedFileName}
             warnings={[
               ...(activity?.warnings.map(describeWarning) ?? []),
+              ...axisWarnings.map(describeAxisWarning),
               ...(panelSource.status === "unavailable" ? [
                 reloadHandle
                   ? "The saved activity file is unavailable. Reload the activity to allow access, or select the file again."
@@ -518,6 +639,14 @@ export function ActivityScreen() {
             onTitleFinishEditing={handleTitleFinishEditing}
             chart={
               <>
+                {axisRefreshErrorMessage && (
+                  <div className="axis-refresh-error" role="alert">
+                    <p>{axisRefreshErrorMessage}</p>
+                    <button type="button" disabled={axisRefreshing} onClick={handleRetryAxisRefresh}>
+                      Retry chart refresh
+                    </button>
+                  </div>
+                )}
                 {panelSource.status === "unavailable" && reloadHandle && (
                   <button className="activity-reload" type="button" disabled={restoringActivity} onClick={() => void handleReloadActivity()}>
                     Reload activity
@@ -528,17 +657,27 @@ export function ActivityScreen() {
                     Validating activity file...
                   </p>
                 )}
-                {activity && <SpeedChart activity={activity} />}
+                {activity && axisSelection.horizontalDataField !== null &&
+                  axisSelection.verticalDataField !== null && axisWarnings.length === 0 && currentProjection && (
+                    <SpeedChart activity={activity} selection={axisSelection} points={currentProjection.points} />
+                  )}
               </>
             }
             onFileSelected={handleFileSelected}
             onEditTitle={handleEditTitle}
+            axisSelection={axisSelection}
+            axisValuesDisabled={!activity || state.status === "loading" || axisRefreshing}
+            axisRefreshBusy={axisRefreshing}
+            axisRefreshError={axisRefreshErrorMessage}
+            onAxisSelectionSave={handleAxisSelectionSave}
+            onAxisDialogClose={() => setAxisRefreshError(null)}
             onSave={handleSave}
           />
         </div>
       </div>
       {setupLoading && <p className="activity-screen__setup-loading" role="status">Loading panel setup...</p>}
       {restoringActivity && <p className="activity-screen__setup-loading" role="status">Restoring saved activity...</p>}
+      {axisRefreshing && <p className="activity-screen__setup-loading" role="status">Refreshing chart...</p>}
       {savePrompt && <SaveConfirmation busy={saving} onConfirm={() => void confirmSave()} onDecline={() => setSavePrompt(null)} />}
       {operationError && (
         <ImportError

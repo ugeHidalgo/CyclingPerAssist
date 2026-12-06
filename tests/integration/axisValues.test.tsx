@@ -1,0 +1,86 @@
+import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ActivityScreen } from "../../src/app/ActivityScreen.tsx";
+
+async function loadActivityFile(name: string): Promise<File> {
+  const contents = await readFile(resolve(process.cwd(), "tests/fixtures", name));
+  const buffer = new ArrayBuffer(contents.byteLength);
+  new Uint8Array(buffer).set(contents);
+  return new File([buffer], name, { type: "application/octet-stream" });
+}
+
+async function openOptions(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole("button", { name: "Options" }));
+  return screen.getByRole("menu");
+}
+
+beforeEach(() => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 404 })));
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+describe("Axis Values dialog", () => {
+  it("places the file-dependent action correctly and supports accessible draft and cancel behavior", async () => {
+    const user = userEvent.setup();
+    render(<ActivityScreen />);
+    await waitFor(() => expect(screen.queryByText("Loading panel setup...")).not.toBeInTheDocument());
+
+    const initialMenu = await openOptions(user);
+    const initialItems = within(initialMenu).getAllByRole("menuitem");
+    expect(initialItems.map((item) => item.textContent)).toEqual([
+      "Open file picker", "Axis Values", "Edit title", "Save",
+    ]);
+    expect(within(initialMenu).getByRole("menuitem", { name: "Axis Values" })).toBeDisabled();
+    await user.keyboard("{Escape}");
+
+    const file = await loadActivityFile("valid-activity.fit");
+    await user.upload(screen.getByLabelText("Activity file"), file);
+    expect(await screen.findByText(file.name, { exact: true })).toBeInTheDocument();
+
+    const loadedMenu = await openOptions(user);
+    expect(within(loadedMenu).getByRole("menuitem", { name: "Axis Values" })).toBeEnabled();
+    await user.click(within(loadedMenu).getByRole("menuitem", { name: "Axis Values" }));
+
+    const dialog = await screen.findByRole("dialog", { name: "Axis Values" });
+    expect(dialog).toHaveAttribute("aria-modal", "true");
+    const closeButton = within(dialog).getByRole("button", { name: "X" });
+    expect(closeButton).toHaveFocus();
+    const horizontal = within(dialog).getByRole("combobox", { name: "Horiz." });
+    const vertical = within(dialog).getByRole("combobox", { name: "Vert." });
+    const save = within(dialog).getByRole("button", { name: "Save" });
+    expect(save).toBeDisabled();
+    await user.keyboard("{Shift>}{Tab}{/Shift}");
+    expect(vertical).toHaveFocus();
+    await user.tab();
+    expect(closeButton).toHaveFocus();
+
+    const chartBeforeDraft = screen.queryByRole("figure");
+    await user.selectOptions(horizontal, "distance");
+    expect(save).toBeDisabled();
+    await user.selectOptions(vertical, "enhanced_speed");
+    expect(save).toBeEnabled();
+    expect(screen.queryByRole("figure")).toBe(chartBeforeDraft);
+
+    await user.click(within(dialog).getByRole("button", { name: "X" }));
+    expect(screen.queryByRole("dialog", { name: "Axis Values" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Options" })).toHaveFocus();
+
+    await openOptions(user);
+    await user.click(screen.getByRole("menuitem", { name: "Axis Values" }));
+    const reopened = await screen.findByRole("dialog", { name: "Axis Values" });
+    expect(within(reopened).getByRole("combobox", { name: "Horiz." })).toHaveValue("");
+    expect(within(reopened).getByRole("combobox", { name: "Vert." })).toHaveValue("");
+    expect(within(reopened).getByRole("button", { name: "Save" })).toBeDisabled();
+    expect(screen.queryByRole("figure")).toBe(chartBeforeDraft);
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog", { name: "Axis Values" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Options" })).toHaveFocus();
+  });
+});
