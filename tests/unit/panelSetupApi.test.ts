@@ -21,6 +21,8 @@ const setup: PanelSetup = {
   yPx: 24,
   widthPx: 640,
   heightPx: 320,
+  horizontalDataField: "distance",
+  verticalDataField: "enhanced_speed",
   source: { fileName: "authorized-activity.fit", handleId },
 };
 const wireSetup = {
@@ -31,6 +33,8 @@ const wireSetup = {
   y: setup.yPx,
   width: setup.widthPx,
   height: setup.heightPx,
+  horizontalDataField: setup.horizontalDataField,
+  verticalDataField: setup.verticalDataField,
   source: setup.source,
 };
 const fetchMock = vi.fn<typeof fetch>();
@@ -80,7 +84,47 @@ describe("panel setup API contract (T024)", () => {
     expect(new Headers(init?.headers).get("Content-Type")).toMatch(/^application\/json/);
     expect(typeof init?.body).toBe("string");
     expect(JSON.parse(String(init?.body))).toEqual({
-      title: setup.title, x: 12, y: 24, width: 640, height: 320, source: setup.source,
+      title: setup.title, x: 12, y: 24, width: 640, height: 320,
+      horizontalDataField: "distance", verticalDataField: "enhanced_speed", source: setup.source,
+    });
+  });
+
+  it("accepts nullable legacy axes and rejects unknown axis identifiers from the service", async () => {
+    const api: PanelSetupApi = await import(apiModulePath);
+    fetchMock.mockResolvedValue(Response.json({
+      ...wireSetup, horizontalDataField: null, verticalDataField: null,
+    }));
+    expect(await api.getPanelSetup()).toMatchObject({
+      horizontalDataField: null, verticalDataField: null,
+    });
+
+    fetchMock.mockResolvedValue(Response.json({ ...wireSetup, horizontalDataField: "position_lat" }));
+    await expect(api.getPanelSetup()).rejects.toThrow(/metadata/i);
+    fetchMock.mockResolvedValue(Response.json({ ...wireSetup, verticalDataField: "gps_accuracy" }));
+    await expect(api.getPanelSetup()).rejects.toThrow(/metadata/i);
+    fetchMock.mockResolvedValue(Response.json({ ...wireSetup, verticalDataField: "unrecognized_field" }));
+    await expect(api.getPanelSetup()).rejects.toThrow(/metadata/i);
+  });
+
+  it("rejects invalid axes locally and includes valid nullable axes in the setup payload", async () => {
+    const api: PanelSetupApi = await import(apiModulePath);
+    await expect(api.savePanelSetup({
+      ...setup, horizontalDataField: "position_lat" as never,
+    })).rejects.toThrow(/metadata/i);
+    await expect(api.savePanelSetup({
+      ...setup, verticalDataField: "gps_accuracy" as never,
+    })).rejects.toThrow(/metadata/i);
+    await expect(api.savePanelSetup({
+      ...setup, horizontalDataField: "unrecognized_field" as never,
+    })).rejects.toThrow(/metadata/i);
+
+    const legacy = { ...setup, horizontalDataField: null, verticalDataField: null };
+    fetchMock.mockResolvedValue(Response.json({
+      ...wireSetup, horizontalDataField: null, verticalDataField: null,
+    }));
+    await api.savePanelSetup(legacy);
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toMatchObject({
+      horizontalDataField: null, verticalDataField: null,
     });
   });
 

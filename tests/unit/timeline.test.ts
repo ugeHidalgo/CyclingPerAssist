@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parseFitActivity } from "../../src/adapters/fitActivity.ts";
-import { buildTimeline } from "../../src/domain/timeline.ts";
+import { buildChartPoints, buildTimeline } from "../../src/domain/timeline.ts";
 
 async function loadActivity(name: string) {
   const file = await readFile(resolve(process.cwd(), "tests/fixtures", name));
@@ -21,6 +21,118 @@ describe("activity timeline", () => {
       { elapsedMinutes: 1 / 60, speedKmh: 5.4 },
       { elapsedMinutes: 2 / 60, speedKmh: 0 },
     ]);
+  });
+
+  describe("generic chart projection", () => {
+    const observations = [
+      {
+        recordIndex: 0,
+        timestamp: new Date("2024-01-01T00:00:00Z"),
+        fields: {
+          distance: { kind: "number" as const, value: 0, unit: "m" },
+          enhanced_speed: { kind: "number" as const, value: 5, unit: "m/s" },
+        },
+      },
+      {
+        recordIndex: 1,
+        timestamp: new Date("2024-01-01T00:00:01Z"),
+        fields: {
+          distance: { kind: "number" as const, value: 10, unit: "m" },
+          enhanced_speed: { kind: "missing" as const },
+        },
+      },
+      {
+        recordIndex: 2,
+        timestamp: new Date("2024-01-01T00:00:02Z"),
+        fields: {
+          distance: { kind: "number" as const, value: 10, unit: "m" },
+          enhanced_speed: { kind: "number" as const, value: 7, unit: "m/s" },
+        },
+      },
+      {
+        recordIndex: 3,
+        timestamp: new Date("2024-01-01T00:00:03Z"),
+        fields: {
+          distance: { kind: "number" as const, value: 8, unit: "m" },
+          enhanced_speed: { kind: "number" as const, value: 6, unit: "m/s" },
+        },
+        pauseAfterRecord: { startElapsedSeconds: 2, endElapsedSeconds: 3 },
+      },
+      {
+        recordIndex: 4,
+        fields: {
+          distance: { kind: "number" as const, value: 9, unit: "m" },
+          enhanced_speed: { kind: "number" as const, value: 8, unit: "m/s" },
+        },
+      },
+    ];
+
+    it("omits records missing either axis while preserving source order and visible gaps", () => {
+      expect(buildChartPoints(observations, {
+        horizontalDataField: "distance",
+        verticalDataField: "enhanced_speed",
+      })).toEqual([
+        {
+          horizontalValue: { kind: "number", value: 0, unit: "m" },
+          verticalValue: { kind: "number", value: 5, unit: "m/s" },
+          sourceRecordIndex: 0,
+          gapBefore: false,
+        },
+        {
+          horizontalValue: { kind: "number", value: 10, unit: "m" },
+          verticalValue: { kind: "number", value: 7, unit: "m/s" },
+          sourceRecordIndex: 2,
+          gapBefore: true,
+        },
+        {
+          horizontalValue: { kind: "number", value: 8, unit: "m" },
+          verticalValue: { kind: "number", value: 6, unit: "m/s" },
+          sourceRecordIndex: 3,
+          gapBefore: false,
+        },
+        {
+          horizontalValue: { kind: "number", value: 9, unit: "m" },
+          verticalValue: { kind: "number", value: 8, unit: "m/s" },
+          sourceRecordIndex: 4,
+          gapBefore: true,
+        },
+      ]);
+    });
+
+    it("represents duplicate and non-monotonic values and permits the same field on both axes", () => {
+      const sameFieldObservations = observations.slice(0, 3).map((observation, index) =>
+        index === 1 ? {
+          ...observation,
+          fields: {
+            ...observation.fields,
+            distance: { kind: "number" as const, value: 12, unit: "m" },
+          },
+        } : observation);
+      const points = buildChartPoints(sameFieldObservations, {
+        horizontalDataField: "distance",
+        verticalDataField: "distance",
+      });
+      expect(points.map(({ horizontalValue, verticalValue }) => [horizontalValue, verticalValue])).toEqual([
+        [{ kind: "number", value: 0, unit: "m" }, { kind: "number", value: 0, unit: "m" }],
+        [{ kind: "number", value: 12, unit: "m" }, { kind: "number", value: 12, unit: "m" }],
+        [{ kind: "number", value: 10, unit: "m" }, { kind: "number", value: 10, unit: "m" }],
+      ]);
+      expect(points.map(({ sourceRecordIndex }) => sourceRecordIndex)).toEqual([0, 1, 2]);
+      expect(points[1].gapBefore).toBe(false);
+    });
+
+    it("projects raw timestamps rather than substituting derived elapsed time", () => {
+      const point = buildChartPoints([{
+        recordIndex: 0,
+        timestamp: new Date("2024-01-01T00:00:00Z"),
+        elapsedSeconds: 12,
+        fields: { enhanced_speed: { kind: "number", value: 5, unit: "m/s" } },
+      }], {
+        horizontalDataField: "timestamp",
+        verticalDataField: "enhanced_speed",
+      })[0];
+      expect(point.horizontalValue).toEqual({ kind: "timestamp", value: new Date("2024-01-01T00:00:00Z") });
+    });
   });
 
   it("omits timestamp-less records and keeps timestamped missing speeds as gaps", async () => {
