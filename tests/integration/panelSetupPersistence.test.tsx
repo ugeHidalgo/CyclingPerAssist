@@ -5,7 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ActivityScreen } from "../../src/app/ActivityScreen.tsx";
 import { parseFitActivity } from "../../src/adapters/fitActivity.ts";
-import type { SelectedActivity } from "../../src/domain/activity.ts";
+import type { AxisSelection, ChartPoint, SelectedActivity } from "../../src/domain/activity.ts";
 import {
   createActivityHandleId, getActivityFileHandle, storeActivityFileHandle, supportsPersistentActivityFileHandles,
 } from "../../src/storage/activityFileHandles.ts";
@@ -21,8 +21,14 @@ vi.mock("../../src/storage/activityFileHandles.ts", async (importOriginal) => ({
 vi.mock("../../src/components/SpeedChart.tsx", async () => {
   const { createElement } = await import("react");
   return {
-    SpeedChart: ({ activity }: { activity: SelectedActivity }) =>
-      createElement("div", { role: "img", "aria-label": `Speed chart for ${activity.fileName}` }),
+    SpeedChart: ({ activity, selection, points }: {
+      activity: SelectedActivity; selection: AxisSelection; points?: readonly ChartPoint[];
+    }) => createElement("div", {
+      role: "img",
+      "aria-label": `Speed chart for ${activity.fileName}`,
+      "data-selection": JSON.stringify(selection),
+      "data-points": JSON.stringify(points),
+    }),
   };
 });
 
@@ -36,6 +42,41 @@ const saved = {
   verticalDataField: null,
   source: { fileName: "authorized-activity.fit", handleId: "d30a23ec-98fd-4a0a-bd9a-78b327702a70" },
 };
+const configured = {
+  ...saved,
+  horizontalDataField: "distance",
+  verticalDataField: "enhanced_speed",
+};
+
+function genericActivity(fileName: string, missing?: "distance" | "enhanced_speed"): SelectedActivity {
+  return {
+    fileName,
+    startTime: new Date("2024-01-01T00:00:00Z"),
+    startTimeSource: "activity",
+    observations: [{ elapsedSeconds: 0, speedMps: 4 }],
+    records: [{
+      recordIndex: 0,
+      fields: {
+        distance: missing === "distance" ? { kind: "missing" } : { kind: "number", value: 10, unit: "m" },
+        enhanced_speed: missing === "enhanced_speed"
+          ? { kind: "missing" } : { kind: "number", value: 4, unit: "m/s" },
+      },
+    }],
+    pauseIntervals: [],
+    warnings: [],
+  };
+}
+
+function expectConfiguredChart(fileName: string) {
+  const chart = screen.getByRole("img", { name: `Speed chart for ${fileName}` });
+  expect(JSON.parse(chart.getAttribute("data-selection") ?? "null")).toEqual({
+    horizontalDataField: "distance", verticalDataField: "enhanced_speed",
+  });
+  expect(JSON.parse(chart.getAttribute("data-points") ?? "null")).toMatchObject([{
+    horizontalValue: { kind: "number", value: 10, unit: "m" },
+    verticalValue: { kind: "number", value: 4, unit: "m/s" },
+  }]);
+}
 const fetchMock = vi.fn<typeof fetch>();
 const getFile = vi.fn<() => Promise<File>>();
 const queryPermission = vi.fn<() => Promise<PermissionState>>();
@@ -116,6 +157,70 @@ describe("panel setup persistence (T024)", () => {
     expect(screen.queryByRole("img")).not.toBeInTheDocument();
     expect(putCalls()).toHaveLength(0);
     expect(getActivityFileHandle).not.toHaveBeenCalled();
+  });
+
+  describe("source replacement and restoration (T027)", () => {
+    beforeEach(() => {
+      fetchMock.mockResolvedValue(Response.json(configured));
+      vi.mocked(parseFitActivity).mockImplementation(async (fileName) => genericActivity(fileName));
+    });
+
+    it("restores a configured chart and reuses both axes for a compatible replacement", async () => {
+      const user = userEvent.setup();
+      render(<ActivityScreen />);
+      await screen.findByRole("img", { name: `Speed chart for ${saved.source.fileName}` });
+      expectConfiguredChart(saved.source.fileName);
+
+      await user.upload(screen.getByLabelText("Activity file"), new File(["replacement"], "compatible.fit"));
+      await screen.findByRole("img", { name: "Speed chart for compatible.fit" });
+      expect(screen.getByText("compatible.fit", { exact: true })).toBeInTheDocument();
+      expectConfiguredChart("compatible.fit");
+      expect(screen.queryByRole("button", { name: "Activity warnings" })).not.toBeInTheDocument();
+    });
+
+    it.each(["distance", "enhanced_speed"] as const)(
+      "keeps the chart blank and identifies %s when a replacement lacks that selected field",
+      async (missing) => {
+        const user = userEvent.setup();
+        vi.mocked(parseFitActivity).mockImplementation(async (fileName) =>
+          genericActivity(fileName, fileName === "incompatible.fit" ? missing : undefined));
+        render(<ActivityScreen />);
+        await screen.findByRole("img", { name: `Speed chart for ${saved.source.fileName}` });
+
+        await user.upload(screen.getByLabelText("Activity file"), new File(["replacement"], "incompatible.fit"));
+        await screen.findByText("incompatible.fit", { exact: true });
+        await waitFor(() => expect(screen.queryByRole("img")).not.toBeInTheDocument());
+        const warning = await screen.findByRole("button", { name: "Activity warnings" });
+        expect(warning).toHaveAccessibleDescription(new RegExp(
+          missing === "distance" ? "distance" : "enhanced speed", "i",
+        ));
+      },
+    );
+
+    it("retains configured metadata while an unavailable saved source leaves the chart blank", async () => {
+      vi.mocked(getActivityFileHandle).mockResolvedValue(null);
+      render(<ActivityScreen />);
+      await screen.findByText(saved.source.fileName, { exact: true });
+      expect(screen.getByRole("heading", { name: saved.title })).toBeInTheDocument();
+      expect(screen.queryByRole("img")).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Activity warnings" })).toHaveAccessibleDescription(/unavailable/i);
+      expect(parseFitActivity).not.toHaveBeenCalled();
+      expect(putCalls()).toHaveLength(0);
+    });
+
+    it("does not infer axis selections from a restored legacy source", async () => {
+      const user = userEvent.setup();
+      fetchMock.mockResolvedValue(Response.json(saved));
+      render(<ActivityScreen />);
+      await screen.findByText(saved.source.fileName, { exact: true });
+      await waitFor(() => expect(parseFitActivity).toHaveBeenCalled());
+      expect(screen.queryByRole("img")).not.toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Options" }));
+      await user.click(screen.getByRole("menuitem", { name: "Axis Values" }));
+      const dialog = await screen.findByRole("dialog", { name: "Axis Values" });
+      expect(within(dialog).getByRole("combobox", { name: "Horiz." })).toHaveValue("");
+      expect(within(dialog).getByRole("combobox", { name: "Vert." })).toHaveValue("");
+    });
   });
 
   it("restores geometry and an already-authorized handle without prompting or marking the setup dirty", async () => {

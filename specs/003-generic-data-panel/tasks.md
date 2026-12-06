@@ -75,9 +75,9 @@
 
 ### Tests for User Story 2
 
-- [ ] T026 [P] [US2] Add adapter tests in `tests/unit/fitActivity.test.ts` for field availability, no usable values, timestamp/elapsed-time distinction, and missing/compressed/categorical representations
-- [ ] T027 [P] [US2] Add replacement/restoration integration coverage in `tests/integration/panelSetupPersistence.test.tsx` for compatible pairs, incompatible pairs, unavailable sources, and legacy null axes
-- [ ] T028 [P] [US2] Add source-failure integration coverage in `tests/integration/activityErrors.test.tsx` for preserving the last successful chart/source and showing retryable errors
+- [X] T026 [P] [US2] Add adapter tests in `tests/unit/fitActivity.test.ts` for field availability, no usable values, timestamp/elapsed-time distinction, and missing/compressed/categorical representations
+- [X] T027 [P] [US2] Add replacement/restoration integration coverage in `tests/integration/panelSetupPersistence.test.tsx` for compatible pairs, incompatible pairs, unavailable sources, and legacy null axes
+- [X] T028 [P] [US2] Add source-failure integration coverage in `tests/integration/activityErrors.test.tsx` for preserving the last successful chart/source and showing retryable errors
 
 ### Implementation for User Story 2
 
