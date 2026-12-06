@@ -100,9 +100,9 @@
 
 ### Tests for User Story 3
 
-- [ ] T035 [P] [US3] Extend `tests/integration/panelSetupPersistence.test.tsx` for unsaved axis dirtiness, confirmed persistence, declined Save, retry, and restoration
-- [ ] T036 [P] [US3] Extend `tests/unit/panelSetup.test.ts` to verify data-model.md `PanelSetup.horizontalDataField` and `PanelSetup.verticalDataField` participate in dirty-state and legacy setup behavior
-- [ ] T037 [P] [US3] Extend backend PostgreSQL tests in `backend/tests/CyclingPerformanceAssistant.Api.Tests/PanelSetupPostgresTests.cs` for axis columns across first save, update, restart, concurrency, and database failure
+- [X] T035 [P] [US3] Extend `tests/integration/panelSetupPersistence.test.tsx` for unsaved axis dirtiness, confirmed persistence, declined Save, retry, and restoration
+- [X] T036 [P] [US3] Extend `tests/unit/panelSetup.test.ts` to verify data-model.md `PanelSetup.horizontalDataField` and `PanelSetup.verticalDataField` participate in dirty-state and legacy setup behavior
+- [X] T037 [P] [US3] Extend backend PostgreSQL tests in `backend/tests/CyclingPerformanceAssistant.Api.Tests/PanelSetupPostgresTests.cs` for axis columns across first save, update, restart, concurrency, and database failure
 
 ### Implementation for User Story 3
 
