@@ -205,8 +205,8 @@ describe("activity loading screen", () => {
     const warning = await screen.findByRole("button", { name: "Activity warnings" });
     const tooltip = screen.getByRole("tooltip", { hidden: true });
     expect(warning).toHaveAttribute("aria-describedby", tooltip.id);
-    expect(tooltip).toHaveTextContent("Omitted 1 record without timestamps.");
-    expect(tooltip).toHaveTextContent("Speed is missing from 1 record; the chart shows a gap.");
+    expect(tooltip).toHaveTextContent("Omitted 1 record without timestamps from the elapsed-time timeline.");
+    expect(tooltip).toHaveTextContent("Speed is missing from 1 record.");
   });
 
   it("ignores an older result after a newer file is selected", async () => {

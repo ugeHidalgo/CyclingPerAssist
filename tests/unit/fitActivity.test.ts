@@ -61,6 +61,14 @@ function createFieldRepresentationsFit(): ArrayBuffer {
         value: FitEncoder.toFitTimestamp(new Date(start.getTime() + index * 1000)) },
       { number: 5, size: 4, baseType: FitBaseType.Uint32, value: index * 1000 },
       { number: 6, size: 2, baseType: FitBaseType.Uint16, value: 2500 },
+      { number: 0, size: 4, baseType: FitBaseType.Sint32, value: 1073741824 },
+      { number: 7, size: 2, baseType: FitBaseType.Uint16, value: 200 },
+      { number: 29, size: 4, baseType: FitBaseType.Uint32, value: 1000 },
+      { number: 30, size: 1, baseType: FitBaseType.Uint8, value: 178 },
+      { number: 52, size: 2, baseType: FitBaseType.Uint16, value: 23040 },
+      { number: 91, size: 4, baseType: FitBaseType.Uint32, value: 101325 },
+      { number: 117, size: 2, baseType: FitBaseType.Uint16, value: 42 },
+      { number: 129, size: 1, baseType: FitBaseType.Uint8, value: 21 },
       { number: 11, size: 4, baseType: FitBaseType.Sint32, value: 45000 + index * 1000 },
       { number: 49, size: 1, baseType: FitBaseType.Enum, value: strokeType },
     ];
@@ -131,10 +139,15 @@ describe("FIT activity adapter", () => {
     ).rejects.toThrow();
   });
 
-  it("rejects a valid FIT activity that has no recorded speed field", async () => {
-    await expect(
-      parseFitActivity("no-speed.fit", await loadFixture("no-speed.fit")),
-    ).rejects.toThrow(/speed/i);
+  it("loads a valid activity with no speed and retains its timestamp fields", async () => {
+    const activity = await parseFitActivity("no-speed.fit", await loadFixture("no-speed.fit"));
+    expect(activity.records).toHaveLength(2);
+    expect(activity.records?.[0].fields.timestamp).toEqual({
+      kind: "timestamp", value: new Date("2024-01-01T00:00:00.000Z"),
+    });
+    expect(getUnavailableAxisFields(activity.records ?? [], {
+      horizontalDataField: "timestamp", verticalDataField: "speed",
+    })).toEqual(["speed"]);
   });
 
   it("omits timestamp-less records and preserves timestamped missing speed as a gap", async () => {
@@ -154,6 +167,13 @@ describe("FIT activity adapter", () => {
         { type: "missing-speed", count: 1 },
       ]),
     );
+    expect(activity.records).toHaveLength(4);
+    expect(activity.records?.[2]).toMatchObject({
+      recordIndex: 2,
+      fields: { speed: { kind: "number", value: 2.5, unit: "m/s" } },
+    });
+    expect(activity.records?.[2].timestamp).toBeUndefined();
+    expect(activity.records?.[2].elapsedSeconds).toBeUndefined();
   });
 
   it("preserves recorded zero speeds and falls back to the first timestamp", async () => {
@@ -272,6 +292,13 @@ describe("FIT activity adapter", () => {
       fields: {
         timestamp: { kind: "timestamp", value: new Date("2024-01-01T00:00:01.000Z") },
         time_from_course: { kind: "number", value: 46, unit: "s" },
+        position_lat: { kind: "number", value: 90, unit: "degrees" },
+        power: { kind: "number", value: 200, unit: "W" },
+        accumulated_power: { kind: "number", value: 1000, unit: "W" },
+        cadence256: { kind: "number", value: 90, unit: "rpm" },
+        absolute_pressure: { kind: "number", value: 101325, unit: "Pa" },
+        ebike_travel_range: { kind: "number", value: 42, unit: "km" },
+        po2: { kind: "number", value: 0.21, unit: "%" },
       },
     });
   });
@@ -283,6 +310,7 @@ describe("FIT activity adapter", () => {
 
     expect(activity.records[0].fields.stroke_type).toEqual({ kind: "category", value: "forehand" });
     expect(activity.records[1].fields.stroke_type).toEqual({ kind: "missing" });
+    expect(activity.records[0].fields.left_right_balance).toEqual({ kind: "missing" });
     const phase = activity.records[0].fields.left_power_phase;
     expect(phase?.kind).toBe("component-array");
     if (phase?.kind !== "component-array") throw new Error("Power phase was not decoded into components");

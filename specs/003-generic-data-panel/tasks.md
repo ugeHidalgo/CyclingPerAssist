@@ -81,12 +81,12 @@
 
 ### Implementation for User Story 2
 
-- [ ] T029 [P] [US2] Extend `src/adapters/fitActivity.ts` to retain raw timestamp, derived elapsed seconds, distance, fields, and pause associations with explicit data-model.md `ActivityObservation.timestamp`, `ActivityObservation.elapsedSeconds`, `ActivityObservation.distance`, `ActivityObservation.fields`, and `ActivityObservation.pauseAfterRecord`
-- [ ] T030 [US2] Update `src/app/ActivityScreen.tsx` to reuse the current axis pair only if both data-model.md `AxisSelection.horizontalDataField` and `AxisSelection.verticalDataField` have usable replacement values
-- [ ] T031 [US2] Update replacement import logic in `src/app/ActivityScreen.tsx` to blank the chart and surface unavailable field warnings when either configured axis has no usable data
-- [ ] T032 [US2] Preserve the prior source and chart when replacement parsing/import fails in `src/app/ActivityScreen.tsx`
-- [ ] T033 [US2] Update saved-setup restoration in `src/app/ActivityScreen.tsx` to restore both axes only when source availability and usable fields allow it
-- [ ] T034 [US2] Update legacy setup restoration in `src/app/ActivityScreen.tsx` to keep both data-model.md `AxisSelection.horizontalDataField` and `AxisSelection.verticalDataField` null and remain blank
+- [X] T029 [P] [US2] Extend `src/adapters/fitActivity.ts` to retain raw timestamp, derived elapsed seconds, distance, fields, and pause associations with explicit data-model.md `ActivityObservation.timestamp`, `ActivityObservation.elapsedSeconds`, `ActivityObservation.distance`, `ActivityObservation.fields`, and `ActivityObservation.pauseAfterRecord`
+- [X] T030 [US2] Update `src/app/ActivityScreen.tsx` to reuse the current axis pair only if both data-model.md `AxisSelection.horizontalDataField` and `AxisSelection.verticalDataField` have usable replacement values
+- [X] T031 [US2] Update replacement import logic in `src/app/ActivityScreen.tsx` to blank the chart and surface unavailable field warnings when either configured axis has no usable data
+- [X] T032 [US2] Preserve the prior source and chart when replacement parsing/import fails in `src/app/ActivityScreen.tsx`
+- [X] T033 [US2] Update saved-setup restoration in `src/app/ActivityScreen.tsx` to restore both axes only when source availability and usable fields allow it
+- [X] T034 [US2] Update legacy setup restoration in `src/app/ActivityScreen.tsx` to keep both data-model.md `AxisSelection.horizontalDataField` and `AxisSelection.verticalDataField` null and remain blank
 
 **Checkpoint**: User Story 2 is usable independently across compatible, incompatible, failed, and legacy source flows.
 

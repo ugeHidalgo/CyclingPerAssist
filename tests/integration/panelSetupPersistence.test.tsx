@@ -208,6 +208,26 @@ describe("panel setup persistence (T024)", () => {
       expect(putCalls()).toHaveLength(0);
     });
 
+    it("restores an incompatible configured source as blank and preserves its warning after a failed replacement", async () => {
+      const user = userEvent.setup();
+      vi.mocked(parseFitActivity).mockImplementation(async (fileName) => {
+        if (fileName === "bad.fit") throw new Error("Invalid replacement");
+        return genericActivity(fileName, "enhanced_speed");
+      });
+      render(<ActivityScreen />);
+      await screen.findByText(saved.source.fileName, { exact: true });
+      await waitFor(() => expect(screen.getByRole("button", { name: "Activity warnings" }))
+        .toHaveAccessibleDescription(/enhanced speed/i));
+      expect(screen.queryByRole("img")).not.toBeInTheDocument();
+
+      await user.upload(screen.getByLabelText("Activity file"), new File(["bad"], "bad.fit"));
+      await screen.findByRole("alertdialog", { name: "Activity import failed" });
+      expect(screen.getByText(saved.source.fileName, { exact: true })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Activity warnings" }))
+        .toHaveAccessibleDescription(/enhanced speed/i);
+      expect(screen.queryByRole("img")).not.toBeInTheDocument();
+    });
+
     it("does not infer axis selections from a restored legacy source", async () => {
       const user = userEvent.setup();
       fetchMock.mockResolvedValue(Response.json(saved));

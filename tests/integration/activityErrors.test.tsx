@@ -98,11 +98,50 @@ describe("activity import errors", () => {
     );
   });
 
-  it("explains missing usable speed without publishing an activity", async () => {
-    await expectFileError(
-      await loadFixture("no-speed.fit"),
-      /speed/i,
-    );
+  it("loads an activity without speed and warns when speed is selected", async () => {
+    const user = userEvent.setup();
+    render(<ActivityScreen />);
+    await user.upload(screen.getByLabelText("Activity file"), await loadFixture("no-speed.fit"));
+    await screen.findByText("no-speed.fit", { exact: true });
+    await user.click(screen.getByRole("button", { name: "Options" }));
+    await user.click(screen.getByRole("menuitem", { name: "Axis Values" }));
+    const axes = await screen.findByRole("dialog", { name: "Axis Values" });
+    await user.selectOptions(within(axes).getByRole("combobox", { name: "Horiz." }), "timestamp");
+    await user.selectOptions(within(axes).getByRole("combobox", { name: "Vert." }), "speed");
+    await user.click(within(axes).getByRole("button", { name: "Save" }));
+    expect(await screen.findByRole("button", { name: "Activity warnings" }))
+      .toHaveAccessibleDescription(/no usable data for speed/i);
+    expect(screen.queryByRole("figure")).not.toBeInTheDocument();
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  });
+
+  it("loads a real replacement without speed, warns for the old pair, and permits a compatible pair", async () => {
+    const user = userEvent.setup();
+    render(<ActivityScreen />);
+    await user.upload(screen.getByLabelText("Activity file"), await loadFixture("valid-activity.fit"));
+    await screen.findByText("valid-activity.fit", { exact: true });
+    await user.click(screen.getByRole("button", { name: "Options" }));
+    await user.click(screen.getByRole("menuitem", { name: "Axis Values" }));
+    let axes = await screen.findByRole("dialog", { name: "Axis Values" });
+    await user.selectOptions(within(axes).getByRole("combobox", { name: "Horiz." }), "timestamp");
+    await user.selectOptions(within(axes).getByRole("combobox", { name: "Vert." }), "speed");
+    await user.click(within(axes).getByRole("button", { name: "Save" }));
+    await screen.findByRole("figure", { name: "Chart for valid-activity.fit" });
+
+    await user.upload(screen.getByLabelText("Activity file"), await loadFixture("no-speed.fit"));
+    await screen.findByText("no-speed.fit", { exact: true });
+    expect(await screen.findByRole("button", { name: "Activity warnings" }))
+      .toHaveAccessibleDescription(/no usable data for speed/i);
+    expect(screen.queryByRole("figure")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Options" }));
+    await user.click(screen.getByRole("menuitem", { name: "Axis Values" }));
+    axes = await screen.findByRole("dialog", { name: "Axis Values" });
+    expect(within(axes).getByRole("combobox", { name: "Horiz." })).toHaveValue("timestamp");
+    expect(within(axes).getByRole("combobox", { name: "Vert." })).toHaveValue("speed");
+    await user.selectOptions(within(axes).getByRole("combobox", { name: "Vert." }), "timestamp");
+    await user.click(within(axes).getByRole("button", { name: "Save" }));
+    expect(await screen.findByRole("figure", { name: "Chart for no-speed.fit" })).toBeInTheDocument();
   });
 
   it("explains recoverable file read failures", async () => {

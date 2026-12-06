@@ -453,7 +453,7 @@ test("renders missing-speed and recorded-pause gaps in the chart", async ({
   const tooltip = page.getByRole("tooltip", { includeHidden: true });
   await expect(warning).toBeVisible();
   await expect(warning).toHaveAccessibleDescription(
-    "Omitted 1 record without timestamps. Speed is missing from 1 record; the chart shows a gap.",
+    "Omitted 1 record without timestamps from the elapsed-time timeline. Speed is missing from 1 record.",
   );
   await expect(tooltip).toBeHidden();
   await expect(page.locator(".data-panel__chart")).not.toContainText("without timestamps");
@@ -465,8 +465,8 @@ test("renders missing-speed and recorded-pause gaps in the chart", async ({
   expect(warningBox.x + warningBox.width).toBeLessThanOrEqual(filenameBox.x);
   await warning.hover();
   await expect(tooltip).toBeVisible();
-  await expect(tooltip).toContainText("Omitted 1 record without timestamps.");
-  await expect(tooltip).toContainText("Speed is missing from 1 record; the chart shows a gap.");
+  await expect(tooltip).toContainText("Omitted 1 record without timestamps from the elapsed-time timeline.");
+  await expect(tooltip).toContainText("Speed is missing from 1 record.");
   await page.mouse.move(0, 0);
   await expect(tooltip).toBeHidden();
   await page.getByRole("button", { name: "Options" }).focus();
@@ -513,7 +513,7 @@ test("renders missing-speed and recorded-pause gaps in the chart", async ({
   expect((pausePath?.match(/M/g) ?? []).length).toBeGreaterThan(1);
 });
 
-test("explains unsupported GPX, missing-speed, and corrupt FIT files", async ({
+test("explains unsupported GPX and corrupt FIT files and loads an activity without speed", async ({
   page,
 }) => {
   await page.goto("/");
@@ -525,10 +525,8 @@ test("explains unsupported GPX, missing-speed, and corrupt FIT files", async ({
   await dismissImportError(page);
 
   await selectFile(page, "no-speed.fit", await fixture("no-speed.fit"));
-  await expectImportError(page,
-    "The FIT activity contains no usable recorded speed data.",
-  );
-  await dismissImportError(page);
+  await expect(page.getByText("no-speed.fit", { exact: true })).toBeVisible();
+  await expect(page.getByRole("alertdialog", { name: "Activity import failed" })).toHaveCount(0);
 
   const corrupt = Buffer.from(await fixture("valid-activity.fit"));
   const checksumIndex = corrupt.length - 1;

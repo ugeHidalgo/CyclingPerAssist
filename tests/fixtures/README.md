@@ -24,8 +24,8 @@ All FIT fixtures parse with `fit-file-parser` using `force: false`, `strict: tru
 | Fixture | Expected observations |
 |---|---|
 | `valid-activity.fit` | 3,172 timestamped records; 3,124 have recorded speed, 48 have no speed, and 50 record exactly zero m/s; one session. |
-| `no-speed.fit` | Structurally valid activity with two timestamped records and no speed field. |
-| `incomplete-data.fit` | Four records: three timestamped, three with speed, one timestamped record without speed, one speed record without a timestamp, and one recorded zero. |
+| `no-speed.fit` | Structurally valid activity with two timestamped records and no speed field; it can be loaded and plotted using timestamp fields. |
+| `incomplete-data.fit` | Four generic records: three timestamped, three with speed, one timestamped record without speed, one speed record without a timestamp, and one recorded zero. The timestamp-less record is excluded only from elapsed-time observations. |
 | `recorded-zero.fit` | Three timestamped records at 0, 1.5, and 0 m/s; both zeroes are recorded values. |
 | `recorded-pause.fit` | Two timestamped speed records at 2 and 3 m/s, with `timer:stop` and `timer:start` events three seconds apart; no zero-speed sample during the pause. |
 | `unsupported.gpx` | GPX content with 3,172 trackpoints, placeholder coordinates, synthetic timestamps, and no speed elements; use for unsupported-format detection only. |
