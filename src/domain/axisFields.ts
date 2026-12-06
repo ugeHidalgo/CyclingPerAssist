@@ -42,7 +42,7 @@ const verticalGroups = [
 
 const labels: Partial<Record<AxisFieldIdentifier, string>> = {
   timestamp: "Record timestamp (raw)",
-  time_from_course: "Time from course",
+  time_from_course: "Elapsed time (derived)",
   position_lat: "Latitude",
   position_long: "Longitude",
   left_right_balance: "Left/right balance",

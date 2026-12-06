@@ -2,9 +2,10 @@
 
 ## Purpose
 
-This document records the current direction for displaying activity charts in movable,
-configurable panels. It is brainstorming input for a later feature specification, where
-behavior and acceptance criteria will be defined in detail.
+This document records the original direction for movable, configurable activity panels.
+The [generic Data Panel specification](../../specs/003-generic-data-panel/spec.md) and
+[validation guide](../../specs/003-generic-data-panel/quickstart.md) supersede earlier
+brainstorming wherever they differ.
 
 ## Documentation Name
 
@@ -16,10 +17,9 @@ Area**.
 
 ## Product Context
 
-The current activity experience lets a cyclist load one local FIT activity and inspect its
-recorded speed over elapsed time. The data panel will provide a contained space for a chart
-and its data-source controls; see the [current feature specification](../../specs/001-fit-speed-chart/spec.md)
-and the [product brainstorming document](./1%20-%20Brain%20Storming.md).
+The cyclist loads a local FIT activity and selects horizontal and vertical fields for the
+chart. The panel contains the chart and its source controls. The original speed chart is
+described in the [earlier specification](../../specs/001-fit-speed-chart/spec.md).
 
 ## Initial Scope
 
@@ -30,36 +30,38 @@ and the [product brainstorming document](./1%20-%20Brain%20Storming.md).
 
 ## Panel Content and Controls
 
-- The Data panel has a title of up to 200 characters, centered in a 50-pixel-high title area at
+- The Data panel has a title of up to 200 characters, centered in a 25-pixel-high title area at
   the top of the panel. Will be called the **Title Panel**. The title is read-only initially,
   with a background matching the **Options Panel**, which is darker than the rest of the Data
-  Area. Selecting the menu's second option makes it editable and changes its background to
+  Area. Selecting **Edit title** makes it editable and changes its background to
   white. If the title does not fit the available width, truncate it and append three dots
   (`...`) so it fits.
 - The chart is displayed inside the Data Panel and occupies the remaining panel area.
-- The 50-pixel-high file-selection area at the bottom spans the full width of the panel. It will be called the **Options Panel**. It
+- The 40-pixel-high file-selection area at the bottom spans the full width of the panel. It is the **Options Panel**. It
   contains one options button with an options symbol; selecting it opens a menu. The menu's
-  first option opens the file picker, its second option enables title editing, and its third
-  option is **Save**. This is the only button in the area.
+  options are **Open file picker**, **Axis Values**, **Edit title**, and **Save**.
 - The selected filename is displayed immediately to the right of the options button. When a
   file is selected from the menu, its data is loaded for the chart.
+- **Axis Values** is available after loading an activity. Its two fixed selectors configure
+  the horizontal and vertical fields; saving the dialog applies the pair in memory and sets
+  the title to `Vertical label / Horizontal label`. Closing it discards the draft. The chart
+  stays blank until both fields are selected and warns if a selected field has no usable data.
 - Selecting **Save** opens a confirmation dialog before saving the current panel size,
-  position, selected file's folder path and filename, and title. Confirming saves the setup;
+  position, source metadata, axis identifiers, and title. Confirming saves the setup;
   declining leaves the stored setup unchanged. Selecting **Save** also ends title editing
   and returns the title to read-only; if saving is declined, the title change remains
   unsaved in the current panel state.
-- The setup saved for each Data Panel consists of its ID, title, height, width, position in
-  the Data Area, data-file folder path, and data filename.
+- The setup consists of its ID, title, dimensions, position, source filename and opaque
+  handle identifier, and the two nullable axis identifiers.
 - Changes to the panel setup will remain in the current panel state
   until the user confirms **Save**.
 - If the user tries to close the application while the setup has unsaved changes, show a
   confirmation dialog asking whether to exit without saving. Confirming exits and discards
   those changes; declining cancels the close and keeps the application open.
-- The user may select a data-source file from any folder; the application does not require
-  a fixed folder or move/copy the file. Its containing folder path and filename are kept in
-  the Data Panel's screen model and saved with the setup when **Save** is confirmed.
+- The user may select a data-source file from any folder. The browser manages the file
+  handle locally; absolute paths, activity contents and observations are not sent to the API.
 - The title and file-selection areas each span the full width of the panel and remain
-  50 pixels high when the panel is resized vertically.
+  25 and 40 pixels high respectively when the panel is resized vertically.
 
 ## Panel Layout and Interaction
 
@@ -85,8 +87,8 @@ and the [product brainstorming document](./1%20-%20Brain%20Storming.md).
 
 The panel setup must persist between application sessions. Each panel has a unique ID so its
 setup can be identified independently when support for multiple panels is added. PostgreSQL
-16 will store the ID, title, height, width, position in the Data Area, data-file folder path,
-and data filename. The application will use Entity Framework Core with the Npgsql provider.
+16 stores the ID, title, dimensions, position, source filename and opaque handle identifier,
+and nullable axis identifiers. The application uses Entity Framework Core with the Npgsql provider.
 PostgreSQL must run independently of the application process but inside the same Docker
 container, so the application and database can be moved together.
 Panel setup data is stored on the PostgreSQL server and must remain available after the
@@ -97,8 +99,8 @@ creating the setup entry, retrieving the saved setup when the application opens,
 the Data Panel's setup model after the user confirms **Save**. Moving or resizing the panel
 changes its current state but does not update the database until **Save** is confirmed. The
 first confirmed save creates the setup entry; later confirmed saves update it. On startup,
-the panel is displayed using its saved setup. If its configured data-source file does not
-exist, display the panel blank with an empty title.
+the panel is displayed using its saved setup. If its source is unavailable, the chart remains
+blank, the saved metadata is retained, and the existing recovery controls are displayed.
 
 ## Principles to Keep in View
 

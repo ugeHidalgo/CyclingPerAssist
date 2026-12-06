@@ -2,23 +2,19 @@
 
 ## Purpose
 
-This document records the initial direction for making the existing Data Panel generic.
-It is brainstorming input for a future feature specification, not an implementation plan
-or a request to change application code now.
-
-The future SpecKit artifacts for this feature should be created under
-`specs/003-generic-data-panel/`. Updating other project documents to reflect the generic
-panel is part of the future feature work, not this brainstorming-only step.
+This document records the initial direction for the generic Data Panel. The
+[feature specification](../../specs/003-generic-data-panel/spec.md) and
+[validation guide](../../specs/003-generic-data-panel/quickstart.md) supersede this
+brainstorming where they differ.
 
 ## Product Context
 
-The current Data Panel displays speed against elapsed time from a local activity file.
-The new feature will allow the user to select a predefined data field for the
+The Data Panel lets the user select a predefined data field for the
 horizontal axis and another for the vertical axis, so that the panel can display
 different relationships rather than only speed over time.
 
 The existing panel, local file selection, setup persistence, privacy and error-recovery
-behavior remain the starting point. See the [current Data Panel specification](../../specs/002-data-panel/spec.md)
+behavior remain the starting point. See the [earlier Data Panel specification](../../specs/002-data-panel/spec.md)
 and [Data Panel design brainstorming](./2-%20Data%20Panel%20Design.md). Where the earlier
 brainstorming differs from the current specification, the current specification reflects
 the implemented behavior.
@@ -34,8 +30,10 @@ the implemented behavior.
   Each identifier is a separate choice, including enhanced, compressed, array-valued and
   categorical fields. Session, lap, event, device and developer fields outside that
   inventory are not added automatically.
-- The current activity model is focused on speed and elapsed time. The future feature must
-  retain the information necessary to use the selected fields.
+- The activity model retains source-independent observations and the values necessary to use
+  the selected fields.
+- The `time_from_course` selection means derived elapsed seconds since the activity start,
+  including pauses, on either axis. It does not use the raw FIT course-relative field.
 - Display meaningful field names and units. Do not silently change original measurements
   or treat missing values as zero. Points missing either selected value are omitted, and
   gaps in the data must remain visible rather than being silently connected.
@@ -145,9 +143,9 @@ additions; they must not be offered as vertical choices in the initial implement
   only the selected field identifiers and other approved setup metadata are persisted.
   Do not send activity contents, observations, browser handles or absolute paths to the API.
 
-## Future Specification and Validation
+## Specification and Validation
 
-The future feature specification should define observable scenarios for first file selection,
+The feature specification defines observable scenarios for first file selection,
 dialog save and cancellation, axis changes, replacement files with and without matching
 fields, fixed choices independent of file contents, vertical dropdown grouping, selecting a field without data and its
 blank-chart warning, existing setup migration, saving and restoring a configured panel, inaccessible
@@ -155,23 +153,5 @@ sources, and refresh failures. It should also cover keyboard operation and acces
 for the dialog, dropdowns, close icon and loading state, and preserve the existing panel
 layout and resizing behavior.
 
-Update the relevant documentation during the future feature work so that it describes a
-generic configurable Data Panel rather than a speed-only panel.
-
-## Open Questions for Refinement
-
-- How should field identifiers, labels and units be represented consistently across different
-  supported source formats and equivalent fields?
-- How should the allowed `timestamp` be displayed and distinguished from derived elapsed time?
-- How should each listed categorical, compressed or array-valued field be decoded and
-  represented on the vertical axis without silently changing its meaning?
-- How should chart ordering, duplicate horizontal values, non-monotonic values and choosing
-  the same field on both axes be presented?
-- How should the warning identify selected fields with no usable data, including after a
-  previously saved field becomes unavailable?
-- How should pauses and gaps be displayed when the horizontal axis is not elapsed time?
-
-## Next Step
-
-Use this document to create the feature specification and other SpecKit artifacts in
-`specs/003-generic-data-panel/`, resolving the remaining questions before implementation.
+See the specification and its data model for the refined field representations, warnings,
+ordering, and gap rules.

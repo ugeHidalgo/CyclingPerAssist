@@ -7,6 +7,9 @@ String identifier selected from one of two fixed inventories.
 - Horizontal: `timestamp`, `time_from_course`, `distance`
 - Vertical: the exact FR-010 inventory
 - Validation: identifiers must belong to the corresponding inventory; excluded identifiers are invalid.
+- On either axis, `time_from_course` identifies derived elapsed seconds since the activity
+  start, including pauses, rather than the FIT course-relative field of the same name.
+  The value is missing when the record timestamp is missing.
 
 ## AxisFieldDefinition
 
@@ -40,7 +43,8 @@ Missing or unavailable values are represented explicitly as missing, never as ze
 
 - `recordIndex`: Stable source order
 - `timestamp`: Optional raw timestamp
-- `elapsedSeconds`: Optional derived elapsed time
+- `elapsedSeconds`: Optional seconds from session start, or the first valid record timestamp
+  when the session start is unavailable
 - `distance`: Optional normalized distance
 - `fields`: Map of AxisFieldIdentifier to FieldValue
 - `pauseAfterRecord`: Optional pause interval association

@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { FitBaseType, FitEncoder, type FitEncoderField } from "fit-file-parser/encoder";
 import { parseFitActivity } from "../../src/adapters/fitActivity.ts";
-import { getUnavailableAxisFields } from "../../src/domain/timeline.ts";
+import { buildChartPoints, getUnavailableAxisFields } from "../../src/domain/timeline.ts";
 
 async function loadFixture(name: string): Promise<ArrayBuffer> {
   const file = await readFile(resolve(process.cwd(), "tests/fixtures", name));
@@ -12,7 +12,7 @@ async function loadFixture(name: string): Promise<ArrayBuffer> {
   return buffer;
 }
 
-function createGenericRecordFit(): ArrayBuffer {
+function createGenericRecordFit(sessionStartOffsetSeconds?: number): ArrayBuffer {
   const encoder = new FitEncoder();
   const start = new Date("2024-01-01T00:00:00.000Z");
   const rows: {
@@ -44,6 +44,13 @@ function createGenericRecordFit(): ArrayBuffer {
       );
     }
     encoder.writeMessage(20, fields);
+  }
+
+  if (sessionStartOffsetSeconds !== undefined) {
+    encoder.writeMessage(18, [{
+      number: 2, size: 4, baseType: FitBaseType.Uint32,
+      value: FitEncoder.toFitTimestamp(new Date(start.getTime() + sessionStartOffsetSeconds * 1000)),
+    }]);
   }
 
   const bytes = encoder.close();
@@ -116,6 +123,11 @@ describe("FIT activity adapter", () => {
       { elapsedSeconds: 11, speedMps: 5.841 },
       { elapsedSeconds: 16, speedMps: 6 },
     ]);
+    expect(activity.records?.slice(0, 3).map((record) => record.fields.time_from_course)).toEqual([
+      { kind: "number", value: 0, unit: "s" },
+      { kind: "number", value: 1, unit: "s" },
+      { kind: "number", value: 4, unit: "s" },
+    ]);
     expect(activity.warnings).toContainEqual({
       type: "missing-speed",
       count: 48,
@@ -184,6 +196,7 @@ describe("FIT activity adapter", () => {
     });
     expect(activity.records?.[2].timestamp).toBeUndefined();
     expect(activity.records?.[2].elapsedSeconds).toBeUndefined();
+    expect(activity.records?.[2].fields.time_from_course).toEqual({ kind: "missing" });
   });
 
   it("preserves recorded zero speeds and falls back to the first timestamp", async () => {
@@ -217,6 +230,22 @@ describe("FIT activity adapter", () => {
     expect(activity.observations).not.toContainEqual(
       expect.objectContaining({ speedMps: 0 }),
     );
+    expect(buildChartPoints(activity.records ?? [], {
+      horizontalDataField: "time_from_course", verticalDataField: "speed",
+    })).toMatchObject([
+      { horizontalValue: { kind: "number", value: 0, unit: "s" }, gapBefore: false },
+      { horizontalValue: { kind: "number", value: 13, unit: "s" }, gapBefore: true },
+    ]);
+  });
+
+  it("derives elapsed seconds from session start when it predates the first record", async () => {
+    const activity = await parseFitActivity("session-start.fit", createGenericRecordFit(-5));
+    expect(activity.startTimeSource).toBe("activity");
+    expect(activity.records?.map((record) => record.fields.time_from_course)).toEqual([
+      { kind: "number", value: 5, unit: "s" },
+      { kind: "number", value: 6, unit: "s" },
+      { kind: "number", value: 7, unit: "s" },
+    ]);
   });
 
   it("extracts generic record values while distinguishing raw timestamps, elapsed time, and missing fields", async () => {
@@ -293,7 +322,7 @@ describe("FIT activity adapter", () => {
     expect(activity.records[2].fields.enhanced_speed).toEqual({ kind: "number", value: 0, unit: "m/s" });
   });
 
-  it("keeps raw timestamps, elapsed seconds, and course-relative time distinct", async () => {
+  it("uses derived elapsed seconds for either axis instead of the FIT course-relative field", async () => {
     const activity = await parseFitActivity("field-representations.fit", createFieldRepresentationsFit());
     expect(activity.records).toBeDefined();
     expect(activity.records?.[1]).toMatchObject({
@@ -301,7 +330,7 @@ describe("FIT activity adapter", () => {
       elapsedSeconds: 1,
       fields: {
         timestamp: { kind: "timestamp", value: new Date("2024-01-01T00:00:01.000Z") },
-        time_from_course: { kind: "number", value: 46, unit: "s" },
+        time_from_course: { kind: "number", value: 1, unit: "s" },
         position_lat: { kind: "number", value: 90, unit: "degrees" },
         power: { kind: "number", value: 200, unit: "W" },
         accumulated_power: { kind: "number", value: 1000, unit: "W" },
@@ -311,6 +340,15 @@ describe("FIT activity adapter", () => {
         po2: { kind: "number", value: 0.21, unit: "%" },
       },
     });
+    const records = activity.records ?? [];
+    expect(buildChartPoints(records, {
+      horizontalDataField: "time_from_course", verticalDataField: "time_from_course",
+    }).map(({ horizontalValue, verticalValue }) => [horizontalValue, verticalValue])).toEqual(
+      [0, 1, 2, 3].map((value) => [
+        { kind: "number", value, unit: "s" },
+        { kind: "number", value, unit: "s" },
+      ]),
+    );
   });
 
   it("retains documented category labels and missing array components without inventing values", async () => {

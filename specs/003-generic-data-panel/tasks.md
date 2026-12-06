@@ -165,16 +165,16 @@
 
 **Purpose**: Documentation, full validation, cleanup, and consistency across the feature.
 
-- [ ] T056 [P] Update relevant Data Panel documentation in `Documentation/` to describe the generic configurable panel instead of a speed-only panel
-- [ ] T057 [P] Update fixture documentation and privacy guidance in `tests/fixtures/README.md` for generic axis and missing-field fixtures
-- [ ] T058 [P] Review and update existing activity/chart tests in `tests/integration/speedChart.test.tsx`, `tests/unit/timeline.test.ts`, and `tests/unit/fitActivity.test.ts` for renamed generic behavior
-- [ ] T059 Run `npm test` and resolve frontend unit/integration failures
-- [ ] T060 Run `npm run build` and resolve TypeScript/build failures
-- [ ] T061 Run `npm run test:e2e` and resolve generic panel, accessibility, and persistence scenarios
-- [ ] T062 Run `dotnet test backend/CyclingPerformanceAssistant.sln` and resolve API/PostgreSQL migration failures
-- [ ] T063 Run all relevant scenarios in `specs/003-generic-data-panel/quickstart.md`
-- [ ] T064 Re-review `specs/003-generic-data-panel/checklists/generic-data-panel.md` for requirements-quality gaps and leave its checkbox markers reviewer-owned
-- [ ] T065 [P] Add generic-panel layout and recovery regression coverage in `tests/integration/accessibility.test.tsx`, `tests/integration/panelSetupPersistence.test.tsx`, and `tests/e2e/activity.spec.ts` for title height, options height, movement, resizing, minimum dimensions, warnings, and unavailable-source recovery from data-model.md `AxisWarning`
+- [X] T056 [P] Update relevant Data Panel documentation in `Documentation/` to describe the generic configurable panel instead of a speed-only panel
+- [X] T057 [P] Update fixture documentation and privacy guidance in `tests/fixtures/README.md` for generic axis and missing-field fixtures
+- [X] T058 [P] Review and update existing activity/chart tests in `tests/integration/speedChart.test.tsx`, `tests/unit/timeline.test.ts`, and `tests/unit/fitActivity.test.ts` for renamed generic behavior
+- [X] T059 Run `npm test` and resolve frontend unit/integration failures
+- [X] T060 Run `npm run build` and resolve TypeScript/build failures
+- [X] T061 Run `npm run test:e2e` and resolve generic panel, accessibility, and persistence scenarios
+- [X] T062 Run `dotnet test backend/CyclingPerformanceAssistant.sln` and resolve API/PostgreSQL migration failures
+- [X] T063 Run all relevant scenarios in `specs/003-generic-data-panel/quickstart.md`
+- [X] T064 Re-review `specs/003-generic-data-panel/checklists/generic-data-panel.md` for requirements-quality gaps and leave its checkbox markers reviewer-owned
+- [X] T065 [P] Add generic-panel layout and recovery regression coverage in `tests/integration/accessibility.test.tsx`, `tests/integration/panelSetupPersistence.test.tsx`, and `tests/e2e/activity.spec.ts` for title height, options height, movement, resizing, minimum dimensions, warnings, and unavailable-source recovery from data-model.md `AxisWarning`
 
 ---
 

@@ -51,6 +51,20 @@ async function selectFile(
   });
 }
 
+async function applyAxes(
+  page: import("@playwright/test").Page,
+  horizontal = "timestamp",
+  vertical = "speed",
+) {
+  await page.getByRole("button", { name: "Options" }).click();
+  await page.getByRole("menuitem", { name: "Axis Values" }).click();
+  const dialog = page.getByRole("dialog", { name: "Axis Values" });
+  await dialog.getByRole("combobox", { name: "Horiz." }).selectOption(horizontal);
+  await dialog.getByRole("combobox", { name: "Vert." }).selectOption(vertical);
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+}
+
 async function expectImportError(
   page: import("@playwright/test").Page,
   message: string | RegExp,
@@ -115,6 +129,57 @@ test("applies axis values with the mouse without dragging or resizing the panel"
   await drag(page, initialBounds.x + initialBounds.width - 2, initialBounds.y + initialBounds.height - 2, -30, 30);
   await expect.poll(async () => (await chart.boundingBox())?.width).toBeLessThan(chartBounds.width);
   await expect.poll(async () => (await chart.boundingBox())?.height).toBeGreaterThan(chartBounds.height);
+});
+
+test("warns about an unavailable axis after replacement and recovers with a usable pair", async ({ page }) => {
+  await page.goto("/");
+  await selectFile(page, "recorded-zero.fit", await fixture("recorded-zero.fit"));
+  await expect(page.getByText("recorded-zero.fit", { exact: true })).toBeVisible();
+  await applyAxes(page);
+  await expect(page.getByRole("figure")).toBeVisible();
+  await selectFile(page, "no-speed.fit", await fixture("no-speed.fit"));
+  await expect(page.getByText("no-speed.fit", { exact: true })).toBeVisible();
+  await expect(page.getByRole("figure")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Activity warnings" }))
+    .toHaveAccessibleDescription(/no usable data for speed/i);
+  await applyAxes(page, "timestamp", "timestamp");
+  await expect(page.getByRole("figure", {
+    name: "Record timestamp (raw) versus Record timestamp (raw): no-speed.fit",
+  })).toBeVisible();
+  const warning = page.getByRole("button", { name: "Activity warnings" });
+  await expect(warning).toHaveAccessibleDescription(/speed is missing/i);
+  await expect(warning).not.toHaveAccessibleDescription(/no usable data for speed/i);
+});
+
+test("selects and saves both axes using the keyboard", async ({ page }) => {
+  await page.goto("/");
+  await selectFile(page, "recorded-zero.fit", await fixture("recorded-zero.fit"));
+  await expect(page.getByText("recorded-zero.fit", { exact: true })).toBeVisible();
+  const options = page.getByRole("button", { name: "Options" });
+  await options.focus();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "Axis Values" });
+  await expect(dialog.getByRole("button", { name: "X" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  const horizontal = dialog.getByRole("combobox", { name: "Horiz." });
+  await expect(horizontal).toBeFocused();
+  await page.keyboard.press("r");
+  await expect(horizontal).toHaveValue("timestamp");
+  await page.keyboard.press("Tab");
+  const vertical = dialog.getByRole("combobox", { name: "Vert." });
+  await expect(vertical).toBeFocused();
+  await page.keyboard.press("r");
+  await expect(vertical).toHaveValue("timestamp");
+  await page.keyboard.press("Tab");
+  await expect(dialog.getByRole("button", { name: "Save" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("figure", {
+    name: "Record timestamp (raw) versus Record timestamp (raw): recorded-zero.fit",
+  })).toBeVisible();
+  await expect(options).toBeFocused();
 });
 
 test("fills the viewport below the 30-pixel workspace menu and toggles a 50-pixel dot grid", async ({ page }) => {
@@ -240,11 +305,14 @@ test("shows the compact panel layout and accessible icon-only options button", a
   await expect(page.getByRole("heading", { name: "Panel title" })).toBeVisible();
 });
 
-test("moves a blank panel within the Data Area without interrupting title editing", async ({
+test("moves a configured panel within the Data Area without interrupting title editing", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 900, height: 700 });
   await page.goto("/");
+  await selectFile(page, "recorded-zero.fit", await fixture("recorded-zero.fit"));
+  await expect(page.getByText("recorded-zero.fit", { exact: true })).toBeVisible();
+  await applyAxes(page);
   const panel = page.getByRole("region", { name: "Data Panel" });
   const original = await panel.boundingBox();
   if (!original) throw new Error("Missing panel");
@@ -344,6 +412,8 @@ test("enforces resize bounds and adapts the chart in both dimensions", async ({ 
   await page.setViewportSize({ width: 900, height: 1000 });
   await page.goto("/");
   await selectFile(page, "valid-activity.fit", await fixture("valid-activity.fit"));
+  await expect(page.getByText("valid-activity.fit", { exact: true })).toBeVisible();
+  await applyAxes(page);
   const panel = page.getByRole("region", { name: "Data Panel" });
   const chart = page.locator(".speed-chart svg");
   await expect(chart).toBeVisible();
@@ -403,10 +473,8 @@ test("starts blank and keeps an authorized local FIT selection local", async ({
     buffer: await fixture("valid-activity.fit"),
   });
 
-  await expect(
-    page.getByRole("figure", { name: "Speed over elapsed time: valid-activity.fit" }),
-  ).toBeVisible();
-  await expect(page.locator("figure.speed-chart svg")).toBeVisible();
+  await expect(page.getByText("valid-activity.fit", { exact: true })).toBeVisible();
+  await expect(page.locator("figure.speed-chart")).toHaveCount(0);
   expect(requests).toEqual([]);
   await expect(page.locator(".options-panel__filename")).toHaveText("valid-activity.fit");
 });
@@ -437,7 +505,8 @@ test("disables the screen while the file picker opens and remains disabled until
   });
   await expect(page.getByTestId("file-picker-backdrop")).toHaveCount(0);
   await expect(content).not.toHaveAttribute("inert", "");
-  await expect(page.locator(".speed-chart svg")).toBeVisible();
+  await expect(page.getByText("valid-activity.fit", { exact: true })).toBeVisible();
+  await expect(page.locator(".speed-chart svg")).toHaveCount(0);
 });
 
 test("reenables the screen when the file picker is cancelled", async ({
@@ -457,20 +526,22 @@ test("reenables the screen when the file picker is cancelled", async ({
   await expect(content).not.toHaveAttribute("inert", "");
 });
 
-test("loads a FIT activity and renders the labeled speed chart", async ({
+test("loads a FIT activity and renders the selected labeled chart", async ({
   page,
 }) => {
   await page.goto("/");
   await selectFile(page, "valid-activity.fit", await fixture("valid-activity.fit"));
-
+  await expect(page.getByText("valid-activity.fit", { exact: true })).toBeVisible();
+  await expect(page.locator("figure.speed-chart")).toHaveCount(0);
+  await applyAxes(page);
   await expect(
-    page.getByRole("figure", { name: "Speed over elapsed time: valid-activity.fit" }),
+    page.getByRole("figure", { name: "Record timestamp (raw) versus Speed (m/s): valid-activity.fit" }),
   ).toBeVisible();
   await expect(page.locator("figure.speed-chart")).toBeVisible();
   await expect(page.locator(".data-panel__chart")).not.toContainText("Speed over elapsed time");
   await expect(page.locator(".data-panel__chart")).not.toContainText("valid-activity.fit");
-  await expect(page.getByText("Elapsed time (minutes)")).toBeVisible();
-  await expect(page.getByText("Speed (km/h)")).toBeVisible();
+  await expect(page.getByText("Record timestamp (raw)", { exact: true })).toBeVisible();
+  await expect(page.getByText("Speed (m/s)", { exact: true })).toBeVisible();
   await expect(page.locator(".speed-chart svg")).toBeVisible();
   await expect(page.locator(".speed-chart .recharts-line-curve")).toBeVisible();
   await expect(page.locator(".speed-chart .recharts-line-dots")).toHaveCount(0);
@@ -485,6 +556,8 @@ test("renders missing-speed and recorded-pause gaps in the chart", async ({
     "incomplete-data.fit",
     await fixture("incomplete-data.fit"),
   );
+  await expect(page.getByText("incomplete-data.fit", { exact: true })).toBeVisible();
+  await applyAxes(page);
 
   const warning = page.getByRole("button", { name: "Activity warnings" });
   const tooltip = page.getByRole("tooltip", { includeHidden: true });
@@ -540,7 +613,7 @@ test("renders missing-speed and recorded-pause gaps in the chart", async ({
 
   await selectFile(page, "recorded-pause.fit", await fixture("recorded-pause.fit"));
   await expect(
-    page.getByRole("figure", { name: "Speed over elapsed time: recorded-pause.fit" }),
+    page.getByRole("figure", { name: "Record timestamp (raw) versus Speed (m/s): recorded-pause.fit" }),
   ).toBeVisible();
   await expect(warning).toHaveCount(0);
   const pausePath = await page
@@ -572,9 +645,7 @@ test("explains unsupported GPX and corrupt FIT files and loads an activity witho
   await expectImportError(page,
     "The FIT file is corrupt, incomplete, or failed integrity validation.",
   );
-  await expect(
-    page.getByRole("figure", { name: "Speed over elapsed time: corrupt.fit" }),
-  ).toHaveCount(0);
+  await expect(page.getByRole("figure")).toHaveCount(0);
   await dismissImportError(page);
 });
 
@@ -583,8 +654,10 @@ test("retains the previous chart when a replacement FIT file is corrupt", async 
 }) => {
   await page.goto("/");
   await selectFile(page, "valid-activity.fit", await fixture("valid-activity.fit"));
+  await expect(page.getByText("valid-activity.fit", { exact: true })).toBeVisible();
+  await applyAxes(page);
   await expect(
-    page.getByRole("figure", { name: "Speed over elapsed time: valid-activity.fit" }),
+    page.getByRole("figure", { name: "Record timestamp (raw) versus Speed (m/s): valid-activity.fit" }),
   ).toBeVisible();
 
   const corrupt = Buffer.from(await fixture("valid-activity.fit"));
@@ -595,10 +668,10 @@ test("retains the previous chart when a replacement FIT file is corrupt", async 
   await expectImportError(page, /corrupt|integrity/i);
   await expect(
     page.locator("figure.speed-chart"),
-  ).toHaveAttribute("aria-label", "Speed over elapsed time: valid-activity.fit");
+  ).toHaveAttribute("aria-label", "Record timestamp (raw) versus Speed (m/s): valid-activity.fit");
   await expect(page.locator("figure.speed-chart svg")).toBeVisible();
   await expect(
-    page.locator('figure.speed-chart[aria-label="Speed over elapsed time: corrupt-replacement.fit"]'),
+    page.getByRole("figure", { name: "Record timestamp (raw) versus Speed (m/s): corrupt-replacement.fit" }),
   ).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
@@ -629,17 +702,11 @@ test("a newer rapid file selection wins over a delayed older read", async ({
     "Validating activity file...",
   );
   await selectFile(page, "newest-zero.fit", await fixture("recorded-zero.fit"));
-
-  await expect(
-    page.getByRole("figure", { name: "Speed over elapsed time: newest-zero.fit" }),
-  ).toBeVisible();
+  await expect(page.getByText("newest-zero.fit", { exact: true })).toBeVisible();
+  await expect(page.locator("figure.speed-chart")).toHaveCount(0);
   await page.waitForTimeout(600);
-  await expect(
-    page.getByRole("figure", { name: "Speed over elapsed time: newest-zero.fit" }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("figure", { name: "Speed over elapsed time: slow-valid.fit" }),
-  ).toHaveCount(0);
+  await expect(page.getByText("newest-zero.fit", { exact: true })).toBeVisible();
+  await expect(page.getByText("slow-valid.fit", { exact: true })).toHaveCount(0);
 });
 
 test("shows a 2-pixel inset resize border and supports pointer resizing and clipping", async ({
@@ -648,6 +715,8 @@ test("shows a 2-pixel inset resize border and supports pointer resizing and clip
   await page.setViewportSize({ width: 900, height: 700 });
   await page.goto("/");
   await selectFile(page, "valid-activity.fit", await fixture("valid-activity.fit"));
+  await expect(page.getByText("valid-activity.fit", { exact: true })).toBeVisible();
+  await applyAxes(page);
 
   const panel = page.getByRole("region", { name: "Data Panel" });
   await expect(panel).toBeVisible();

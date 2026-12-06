@@ -20,6 +20,15 @@ The FIT adapter unit tests also generate synthetic records in memory for numeric
 and zone categories, per-second speed samples, pedal balance and compressed speed. Missing array
 elements remain missing. Compressed distance and accumulated power are not reconstructed without
 the necessary accumulator state; component arrays are reported as unavailable for chart axes.
+Use these generated records and the fixtures below to test fixed axis choices, compatible and
+incompatible replacements, omitted values, recorded zeroes, and pause gaps. For example,
+`no-speed.fit` provides timestamps but no speed for an unavailable-field warning; select
+timestamp on both axes to exercise recovery with a usable pair. Do not copy real activity
+files into tests unless their use is authorized and all identifying data is removed.
+`time_from_course` axis values are derived from record timestamps and activity start (or
+the first valid timestamp), including pauses; a timestamp-less record has no elapsed value.
+The synthetic field-representation test includes a different raw FIT course-relative value
+to verify it is not substituted for elapsed time.
 
 ## Expected observations
 

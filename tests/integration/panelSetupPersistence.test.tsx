@@ -276,6 +276,27 @@ describe("panel setup persistence (T024)", () => {
       expect(screen.queryByRole("button", { name: "Activity warnings" })).not.toBeInTheDocument();
     });
 
+    it("restores a saved elapsed-time axis using derived values", async () => {
+      fetchMock.mockResolvedValue(Response.json({
+        ...configured, horizontalDataField: "time_from_course", verticalDataField: "speed",
+      }));
+      const { parseFitActivity: parseRealFit } = await vi.importActual<typeof import("../../src/adapters/fitActivity.ts")>(
+        "../../src/adapters/fitActivity.ts",
+      );
+      vi.mocked(parseFitActivity).mockImplementation(parseRealFit);
+      render(<ActivityScreen />);
+      const chart = await screen.findByRole("img", { name: `Speed chart for ${saved.source.fileName}` });
+      expect(JSON.parse(chart.getAttribute("data-selection") ?? "null")).toEqual({
+        horizontalDataField: "time_from_course", verticalDataField: "speed",
+      });
+      expect(JSON.parse(chart.getAttribute("data-points") ?? "null").slice(0, 3)).toMatchObject([
+        { horizontalValue: { kind: "number", value: 0, unit: "s" } },
+        { horizontalValue: { kind: "number", value: 1, unit: "s" } },
+        { horizontalValue: { kind: "number", value: 4, unit: "s" } },
+      ]);
+      expect(putCalls()).toHaveLength(0);
+    });
+
     it.each(["distance", "enhanced_speed"] as const)(
       "keeps the chart blank and identifies %s when a replacement lacks that selected field",
       async (missing) => {
@@ -303,6 +324,23 @@ describe("panel setup persistence (T024)", () => {
       expect(screen.queryByRole("img")).not.toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Activity warnings" })).toHaveAccessibleDescription(/unavailable/i);
       expect(parseFitActivity).not.toHaveBeenCalled();
+      expect(putCalls()).toHaveLength(0);
+    });
+
+    it("recovers an unavailable configured source and clears the missing-axis warning after a usable selection", async () => {
+      const user = userEvent.setup();
+      queryPermission.mockResolvedValue("prompt");
+      vi.mocked(parseFitActivity).mockImplementation(async (fileName) =>
+        genericActivity(fileName, "enhanced_speed"));
+      render(<ActivityScreen />);
+      await user.click(await screen.findByRole("button", { name: "Reload activity" }));
+      await waitFor(() => expect(screen.getByRole("button", { name: "Activity warnings" }))
+        .toHaveAccessibleDescription(/enhanced speed/i));
+      expect(screen.queryByRole("img")).not.toBeInTheDocument();
+      expect(requestPermission).toHaveBeenCalledWith({ mode: "read" });
+      await applyAxes(user, "timestamp", "timestamp");
+      expectChartAxes("timestamp", "timestamp");
+      expect(screen.queryByRole("button", { name: "Activity warnings" })).not.toBeInTheDocument();
       expect(putCalls()).toHaveLength(0);
     });
 

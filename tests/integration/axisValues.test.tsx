@@ -28,6 +28,30 @@ afterEach(() => {
 });
 
 describe("Axis Values dialog", () => {
+  it("plots derived elapsed time on either axis for a FIT file without a course-relative field", async () => {
+    const user = userEvent.setup();
+    render(<ActivityScreen />);
+    await waitFor(() => expect(screen.queryByText("Loading panel setup...")).not.toBeInTheDocument());
+    await user.upload(screen.getByLabelText("Activity file"), await loadActivityFile("recorded-pause.fit"));
+    await screen.findByText("recorded-pause.fit", { exact: true });
+
+    for (const [horizontal, vertical, title, chartName] of [
+      ["time_from_course", "speed", "Speed / Elapsed time (derived)",
+        "Elapsed time (derived) (s) versus Speed (m/s): recorded-pause.fit"],
+      ["timestamp", "time_from_course", "Elapsed time (derived) / Record timestamp (raw)",
+        "Record timestamp (raw) versus Elapsed time (derived) (s): recorded-pause.fit"],
+    ]) {
+      const menu = await openOptions(user);
+      await user.click(within(menu).getByRole("menuitem", { name: "Axis Values" }));
+      const dialog = screen.getByRole("dialog", { name: "Axis Values" });
+      await user.selectOptions(within(dialog).getByRole("combobox", { name: "Horiz." }), horizontal);
+      await user.selectOptions(within(dialog).getByRole("combobox", { name: "Vert." }), vertical);
+      await user.click(within(dialog).getByRole("button", { name: "Save" }));
+      expect(await screen.findByRole("figure", { name: chartName })).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: title })).toBeInTheDocument();
+    }
+  });
+
   it("keeps the complete labeled and grouped inventories for sources with and without speed", async () => {
     const user = userEvent.setup();
     render(<ActivityScreen />);
