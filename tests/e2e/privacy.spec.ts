@@ -180,6 +180,16 @@ async function selectFile(
   });
 }
 
+async function applyAxes(page: Page) {
+  await page.getByRole("button", { name: "Options" }).click();
+  await page.getByRole("menuitem", { name: "Axis Values" }).click();
+  const dialog = page.getByRole("dialog", { name: "Axis Values" });
+  await dialog.getByRole("combobox", { name: "Horiz." }).selectOption("timestamp");
+  await dialog.getByRole("combobox", { name: "Vert." }).selectOption("speed");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+}
+
 async function expectImportError(
   page: import("@playwright/test").Page,
   message: string | RegExp,
@@ -210,7 +220,9 @@ test("keeps activity data out of network requests, persistent storage, and logs"
   const filename = "private-activity-marker.fit";
   const fixtureBytes = await fixture("recorded-zero.fit");
   await selectFile(page, filename, fixtureBytes);
-  await expect(page.getByRole("figure", { name: `Speed over elapsed time: ${filename}` })).toBeVisible();
+  await expect(page.getByText(filename, { exact: true })).toBeVisible();
+  await applyAxes(page);
+  await expect(page.getByRole("figure", { name: `Record timestamp (raw) versus Speed (m/s): ${filename}` })).toBeVisible();
   await expect(page.locator("figure.speed-chart svg")).toBeVisible();
 
   assertPrivateRequests(requests, new URL(page.url()).origin, fixtureBytes);
@@ -230,7 +242,7 @@ test("keeps activity data out of network requests, persistent storage, and logs"
   await page.reload();
   await expect(page.getByText("No file selected")).toBeVisible();
   await expect(
-    page.getByRole("figure", { name: `Speed over elapsed time: ${filename}` }),
+    page.getByRole("figure", { name: `Record timestamp (raw) versus Speed (m/s): ${filename}` }),
   ).toHaveCount(0);
   await expect(page.locator("figure.speed-chart")).toHaveCount(0);
 });
@@ -273,7 +285,9 @@ test("saves only same-origin setup metadata while keeping the native file handle
     }));
     await page.getByRole("button", { name: "Options" }).click();
     await page.getByRole("menuitem", { name: "Open file picker" }).click();
-    await expect(page.getByRole("figure", { name: `Speed over elapsed time: ${fileName}` })).toBeVisible();
+    await expect(page.getByText(fileName, { exact: true })).toBeVisible();
+    await applyAxes(page);
+    await expect(page.getByRole("figure", { name: `Record timestamp (raw) versus Speed (m/s): ${fileName}` })).toBeVisible();
     const storage = await inspectStorage(page);
     expect(storage.localStorage).toBe(0);
     expect(storage.sessionStorage).toBe(0);
@@ -296,9 +310,12 @@ test("saves only same-origin setup metadata while keeping the native file handle
     await expect.poll(() => requests.filter((request) => request.method() === "PUT").length).toBe(1);
     const write = requests.find((request) => request.method() === "PUT")!;
     expect(write.postDataJSON().source).toEqual({ fileName, handleId: store.keys[0] });
+    expect(write.postDataJSON()).toMatchObject({
+      horizontalDataField: "timestamp", verticalDataField: "speed",
+    });
     await expect(dialog).toHaveCount(0);
     await page.reload();
-    await expect(page.getByRole("figure", { name: `Speed over elapsed time: ${fileName}` })).toBeVisible();
+    await expect(page.getByRole("figure", { name: `Record timestamp (raw) versus Speed (m/s): ${fileName}` })).toBeVisible();
     await expect(page.locator(".options-panel__filename")).toHaveText(fileName);
     await page.addInitScript(() => {
       let permissionRequests = 0;
@@ -319,7 +336,7 @@ test("saves only same-origin setup metadata while keeping the native file handle
     expect(await page.evaluate(() => Reflect.get(window, "permissionRequestCount"))).toBe(0);
     await expect(page.locator("figure.speed-chart")).toHaveCount(0);
     await page.getByRole("button", { name: "Reload activity" }).click();
-    await expect(page.getByRole("figure", { name: `Speed over elapsed time: ${fileName}` })).toBeVisible();
+    await expect(page.getByRole("figure", { name: `Record timestamp (raw) versus Speed (m/s): ${fileName}` })).toBeVisible();
     expect(await page.evaluate(() => Reflect.get(window, "permissionRequestCount"))).toBe(1);
     expect(requests.filter((request) => request.method() === "PUT")).toHaveLength(1);
     assertPrivateRequests(requests, new URL(page.url()).origin, bytes);
@@ -388,8 +405,10 @@ test("reports recoverable read failures without losing a prior activity", async 
     "previous-activity.fit",
     await fixture("valid-activity.fit"),
   );
+  await expect(page.getByText("previous-activity.fit", { exact: true })).toBeVisible();
+  await applyAxes(page);
   await expect(
-    page.getByRole("figure", { name: "Speed over elapsed time: previous-activity.fit" }),
+    page.getByRole("figure", { name: "Record timestamp (raw) versus Speed (m/s): previous-activity.fit" }),
   ).toBeVisible();
 
   await selectFile(
@@ -402,7 +421,7 @@ test("reports recoverable read failures without losing a prior activity", async 
   );
   await expect(
     page.locator("figure.speed-chart"),
-  ).toHaveAttribute("aria-label", "Speed over elapsed time: previous-activity.fit");
+  ).toHaveAttribute("aria-label", "Record timestamp (raw) versus Speed (m/s): previous-activity.fit");
   await expect(page.locator("figure.speed-chart svg")).toBeVisible();
   await dismissImportError(page);
 });

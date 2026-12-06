@@ -306,6 +306,23 @@ describe("panel setup persistence (T024)", () => {
       expect(putCalls()).toHaveLength(0);
     });
 
+    it("recovers an unavailable configured source and clears the missing-axis warning after a usable selection", async () => {
+      const user = userEvent.setup();
+      queryPermission.mockResolvedValue("prompt");
+      vi.mocked(parseFitActivity).mockImplementation(async (fileName) =>
+        genericActivity(fileName, "enhanced_speed"));
+      render(<ActivityScreen />);
+      await user.click(await screen.findByRole("button", { name: "Reload activity" }));
+      await waitFor(() => expect(screen.getByRole("button", { name: "Activity warnings" }))
+        .toHaveAccessibleDescription(/enhanced speed/i));
+      expect(screen.queryByRole("img")).not.toBeInTheDocument();
+      expect(requestPermission).toHaveBeenCalledWith({ mode: "read" });
+      await applyAxes(user, "timestamp", "timestamp");
+      expectChartAxes("timestamp", "timestamp");
+      expect(screen.queryByRole("button", { name: "Activity warnings" })).not.toBeInTheDocument();
+      expect(putCalls()).toHaveLength(0);
+    });
+
     it("restores an incompatible configured source as blank and preserves its warning after a failed replacement", async () => {
       const user = userEvent.setup();
       vi.mocked(parseFitActivity).mockImplementation(async (fileName) => {

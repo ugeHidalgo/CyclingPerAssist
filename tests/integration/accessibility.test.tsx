@@ -119,6 +119,8 @@ describe("activity screen accessibility", () => {
     await user.keyboard("{Enter}");
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Axis Values" })).not.toBeInTheDocument());
     expect(screen.getByRole("heading", { name: "Speed / Record timestamp (raw)" })).toBeVisible();
+    expect(getComputedStyle(document.querySelector(".data-panel__title")!).height).toBe("25px");
+    expect(getComputedStyle(screen.getByRole("region", { name: "Panel options" })).height).toBe("40px");
     expect(options).toHaveFocus();
 
     await user.keyboard("{Enter}{ArrowDown}{Enter}");
