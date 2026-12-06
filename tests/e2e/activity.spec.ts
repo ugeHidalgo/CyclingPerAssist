@@ -80,6 +80,43 @@ async function drag(
   await page.mouse.up();
 }
 
+test("applies axis values with the mouse without dragging or resizing the panel", async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 700 });
+  await page.goto("/");
+  await selectFile(page, "recorded-zero.fit", await fixture("recorded-zero.fit"));
+  await expect(page.getByText("recorded-zero.fit", { exact: true })).toBeVisible();
+  const panel = page.getByRole("region", { name: "Data Panel" });
+  const initialBounds = await panel.boundingBox();
+  await page.getByRole("button", { name: "Options" }).click();
+  await page.getByRole("menuitem", { name: "Axis Values" }).click();
+  const dialog = page.getByRole("dialog", { name: "Axis Values" });
+  await dialog.getByRole("combobox", { name: "Horiz." }).selectOption("timestamp");
+  await dialog.getByRole("combobox", { name: "Vert." }).selectOption("speed");
+  await dialog.getByRole("button", { name: "Save" }).click();
+
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("heading", { name: "Speed / Record timestamp (raw)" })).toBeVisible();
+  await expect(page.getByRole("figure", {
+    name: "Record timestamp (raw) versus Speed (m/s): recorded-zero.fit",
+  })).toBeVisible();
+  expect(await panel.boundingBox()).toEqual(initialBounds);
+
+  await page.getByRole("button", { name: "Options" }).click();
+  await page.getByRole("menuitem", { name: "Axis Values" }).click();
+  await dialog.getByRole("button", { name: "X" }).click();
+  await expect(dialog).toBeHidden();
+  expect(await panel.boundingBox()).toEqual(initialBounds);
+
+  const chart = page.getByRole("figure", {
+    name: "Record timestamp (raw) versus Speed (m/s): recorded-zero.fit",
+  }).locator("svg");
+  const chartBounds = await chart.boundingBox();
+  if (!initialBounds || !chartBounds) throw new Error("Missing panel or chart");
+  await drag(page, initialBounds.x + initialBounds.width - 2, initialBounds.y + initialBounds.height - 2, -30, 30);
+  await expect.poll(async () => (await chart.boundingBox())?.width).toBeLessThan(chartBounds.width);
+  await expect.poll(async () => (await chart.boundingBox())?.height).toBeGreaterThan(chartBounds.height);
+});
+
 test("fills the viewport below the 30-pixel workspace menu and toggles a 50-pixel dot grid", async ({ page }) => {
   await page.setViewportSize({ width: 900, height: 700 });
   await page.goto("/");

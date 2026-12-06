@@ -106,11 +106,11 @@
 
 ### Implementation for User Story 3
 
-- [ ] T038 [US3] Update `src/services/panelSetupApi.ts` metadata parsing/serialization for `PanelSetup.horizontalDataField` and `PanelSetup.verticalDataField` without activity contents or absolute paths
-- [ ] T039 [US3] Update `src/app/ActivityScreen.tsx` Save confirmation flow so axis draft changes become unsaved in-memory setup values and do not persist until confirmation
-- [ ] T040 [US3] Update `src/app/ActivityScreen.tsx` confirmed Save and retry handling to keep the prior committed axes unchanged on failure
-- [ ] T041 [US3] Update `backend/src/CyclingPerformanceAssistant.Api/Data/PanelSetupStore.cs` insert/upsert/read logic for nullable axis columns and stable setup identity
-- [ ] T042 [US3] Update setup API validation in `backend/src/CyclingPerformanceAssistant.Api/Contracts/PanelSetupContracts.cs` to reject unknown/excluded fields while accepting nulls for legacy migration
+- [X] T038 [US3] Update `src/services/panelSetupApi.ts` metadata parsing/serialization for `PanelSetup.horizontalDataField` and `PanelSetup.verticalDataField` without activity contents or absolute paths
+- [X] T039 [US3] Update `src/app/ActivityScreen.tsx` Save confirmation flow so axis draft changes become unsaved in-memory setup values and do not persist until confirmation
+- [X] T040 [US3] Update `src/app/ActivityScreen.tsx` confirmed Save and retry handling to keep the prior committed axes unchanged on failure
+- [X] T041 [US3] Update `backend/src/CyclingPerformanceAssistant.Api/Data/PanelSetupStore.cs` insert/upsert/read logic for nullable axis columns and stable setup identity
+- [X] T042 [US3] Update setup API validation in `backend/src/CyclingPerformanceAssistant.Api/Contracts/PanelSetupContracts.cs` to reject unknown/excluded fields while accepting nulls for legacy migration
 
 **Checkpoint**: User Story 3 is independently functional across unsaved, confirmed, declined, failed, retried, and restored states.
 

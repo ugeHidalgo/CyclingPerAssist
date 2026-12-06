@@ -87,6 +87,7 @@ export function DataPanel({
   }
 
   function handlePointerDown(event: PointerEvent<HTMLElement>) {
+    if (!(event.target instanceof Node) || !event.currentTarget.contains(event.target)) return;
     if (!event.isPrimary || event.button !== 0 || !dataAreaRef.current) return;
     const direction = resizeDirection(event);
     const target = event.target;
@@ -105,6 +106,7 @@ export function DataPanel({
   }
 
   function handlePointerMove(event: PointerEvent<HTMLElement>) {
+    if (!(event.target instanceof Node) || !event.currentTarget.contains(event.target)) return;
     const active = interaction.current;
     if (!active || active.pointerId !== event.pointerId) {
       const direction = resizeDirection(event);
