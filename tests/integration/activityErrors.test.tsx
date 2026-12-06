@@ -7,10 +7,10 @@ import { ActivityScreen } from "../../src/app/ActivityScreen.tsx";
 import * as fitActivity from "../../src/adapters/fitActivity.ts";
 import type { AxisSelection, ChartPoint, SelectedActivity } from "../../src/domain/activity.ts";
 
-vi.mock("../../src/components/SpeedChart.tsx", async () => {
+vi.mock("../../src/components/GenericDataChart.tsx", async () => {
   const { createElement } = await import("react");
   return {
-    SpeedChart: ({ activity, selection, points }: {
+    GenericDataChart: ({ activity, selection, points }: {
       activity: SelectedActivity; selection: AxisSelection; points?: readonly ChartPoint[];
     }) => createElement("figure", {
       "aria-label": `Chart for ${activity.fileName}`,

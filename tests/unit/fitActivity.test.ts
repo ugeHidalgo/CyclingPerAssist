@@ -55,7 +55,7 @@ function createGenericRecordFit(): ArrayBuffer {
 function createFieldRepresentationsFit(): ArrayBuffer {
   const encoder = new FitEncoder();
   const start = new Date("2024-01-01T00:00:00.000Z");
-  for (const [index, strokeType] of [3, 250].entries()) {
+  for (const [index, strokeType] of [3, 250, 1, 1].entries()) {
     const fields: FitEncoderField[] = [
       { number: 253, size: 4, baseType: FitBaseType.Uint32,
         value: FitEncoder.toFitTimestamp(new Date(start.getTime() + index * 1000)) },
@@ -64,13 +64,15 @@ function createFieldRepresentationsFit(): ArrayBuffer {
       { number: 0, size: 4, baseType: FitBaseType.Sint32, value: 1073741824 },
       { number: 7, size: 2, baseType: FitBaseType.Uint16, value: 200 },
       { number: 29, size: 4, baseType: FitBaseType.Uint32, value: 1000 },
-      { number: 30, size: 1, baseType: FitBaseType.Uint8, value: 178 },
+      { number: 30, size: 1, baseType: FitBaseType.Uint8, value: [178, 0, 110, 255][index] },
       { number: 52, size: 2, baseType: FitBaseType.Uint16, value: 23040 },
       { number: 91, size: 4, baseType: FitBaseType.Uint32, value: 101325 },
       { number: 117, size: 2, baseType: FitBaseType.Uint16, value: 42 },
       { number: 129, size: 1, baseType: FitBaseType.Uint8, value: 21 },
       { number: 11, size: 4, baseType: FitBaseType.Sint32, value: 45000 + index * 1000 },
       { number: 49, size: 1, baseType: FitBaseType.Enum, value: strokeType },
+      { number: 50, size: 1, baseType: FitBaseType.Uint8, value: index === 0 ? 2 : 255 },
+      { number: 119, size: 1, baseType: FitBaseType.Uint8, value: 3 },
     ];
     if (index === 0) {
       fields.push({
@@ -79,6 +81,14 @@ function createFieldRepresentationsFit(): ArrayBuffer {
       }, {
         number: 8, size: 3, baseType: FitBaseType.Byte,
         value: new Uint8Array([255, 255, 255]),
+      }, {
+        number: 17, size: 3, baseType: FitBaseType.Uint8,
+        value: new Uint8Array([16, 255, 0]),
+      });
+    } else {
+      fields.push({
+        number: 8, size: 3, baseType: FitBaseType.Byte,
+        value: new Uint8Array(index === 1 ? [44, 1, 16] : index === 2 ? [0, 0, 255] : [1, 255, 1]),
       });
     }
     encoder.writeMessage(20, fields);
@@ -310,7 +320,18 @@ describe("FIT activity adapter", () => {
 
     expect(activity.records[0].fields.stroke_type).toEqual({ kind: "category", value: "forehand" });
     expect(activity.records[1].fields.stroke_type).toEqual({ kind: "missing" });
-    expect(activity.records[0].fields.left_right_balance).toEqual({ kind: "missing" });
+    expect(activity.records[0].fields.zone).toEqual({ kind: "category", value: "Zone 2" });
+    expect(activity.records[1].fields.zone).toEqual({ kind: "missing" });
+    expect(activity.records[0].fields.ebike_assist_mode).toEqual({ kind: "missing" });
+    expect(activity.records[0].fields.left_right_balance).toEqual({
+      kind: "component-array",
+      components: { right_percent: { value: 50, unit: "%" } },
+    });
+    expect(activity.records[1].fields.left_right_balance).toEqual({
+      kind: "component-array",
+      components: { left_percent: { value: 0, unit: "%" } },
+    });
+    expect(activity.records[2].fields.left_right_balance).toEqual({ kind: "missing" });
     const phase = activity.records[0].fields.left_power_phase;
     expect(phase?.kind).toBe("component-array");
     if (phase?.kind !== "component-array") throw new Error("Power phase was not decoded into components");
@@ -320,5 +341,22 @@ describe("FIT activity adapter", () => {
     expect(components[0]?.value).toBeCloseTo(90, 2);
     expect(activity.records[1].fields.left_power_phase).toEqual({ kind: "missing" });
     expect(activity.records[0].fields.compressed_speed_distance).toEqual({ kind: "missing" });
+    expect(activity.records[0].fields.speed_1s).toEqual({
+      kind: "component-array",
+      components: {
+        sample_1: { value: 1, unit: "m/s" },
+        sample_2: null,
+        sample_3: { value: 0, unit: "m/s" },
+      },
+    });
+    expect(activity.records[1].fields.compressed_speed_distance).toEqual({
+      kind: "component-array",
+      components: { speed: { value: 3, unit: "m/s" }, distance: null },
+    });
+    expect(activity.records[2].fields.compressed_speed_distance).toEqual({
+      kind: "component-array",
+      components: { speed: { value: 0, unit: "m/s" }, distance: null },
+    });
+    expect(activity.records[3].fields.compressed_speed_distance).toEqual({ kind: "missing" });
   });
 });

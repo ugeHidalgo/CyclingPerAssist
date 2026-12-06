@@ -27,9 +27,11 @@ export function AxisValuesDialog({
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const horizontalSelectRef = useRef<HTMLSelectElement>(null);
   const verticalSelectRef = useRef<HTMLSelectElement>(null);
+  const retryButtonRef = useRef<HTMLButtonElement>(null);
   const saveButtonRef = useRef<HTMLButtonElement>(null);
   const previouslyFocusedRef = useRef<HTMLElement | null>(null);
   const isBusy = busy || saving;
+  const hasCompleteDraft = draft.horizontalDataField !== null && draft.verticalDataField !== null;
 
   useEffect(() => {
     previouslyFocusedRef.current =
@@ -42,14 +44,18 @@ export function AxisValuesDialog({
     };
   }, []);
 
+  useEffect(() => {
+    if (isBusy) closeButtonRef.current?.focus();
+  }, [isBusy]);
+
   async function applyDraft() {
-    if (draft.horizontalDataField === null || draft.verticalDataField === null || isBusy) return;
+    if (!hasCompleteDraft || isBusy) return;
     setSaving(true);
     setSaveError(null);
     try {
       if (await onSave(draft)) onClose();
     } catch (cause) {
-      setSaveError(cause instanceof Error ? cause.message : "The chart could not be refreshed.");
+      setSaveError(cause instanceof Error && cause.message ? cause.message : "The chart could not be refreshed.");
     } finally {
       setSaving(false);
     }
@@ -67,6 +73,7 @@ export function AxisValuesDialog({
       closeButtonRef.current,
       horizontalSelectRef.current,
       verticalSelectRef.current,
+      retryButtonRef.current,
       saveButtonRef.current,
     ].filter(
       (element): element is HTMLButtonElement | HTMLSelectElement =>
@@ -84,7 +91,7 @@ export function AxisValuesDialog({
     }
   }
 
-  const availableFields = errorMessage ?? saveError;
+  const refreshError = errorMessage ?? saveError;
 
   return createPortal(
     <div className="axis-values-backdrop">
@@ -157,12 +164,13 @@ export function AxisValuesDialog({
           </select>
         </label>
         {isBusy && <p className="axis-values-dialog__status" role="status">Refreshing chart...</p>}
-        {availableFields && <p className="axis-values-dialog__error" role="alert">{availableFields}</p>}
-        {errorMessage && (
+        {refreshError && <p className="axis-values-dialog__error" role="alert">{refreshError}</p>}
+        {refreshError && (
           <button
+            ref={retryButtonRef}
             className="axis-values-dialog__retry"
             type="button"
-            disabled={isBusy}
+            disabled={isBusy || !hasCompleteDraft}
             onClick={() => void applyDraft()}
           >
             Retry chart refresh
@@ -173,7 +181,7 @@ export function AxisValuesDialog({
             ref={saveButtonRef}
             className="axis-values-dialog__save"
             type="button"
-            disabled={isBusy || draft.horizontalDataField === null || draft.verticalDataField === null}
+            disabled={isBusy || !hasCompleteDraft}
             onClick={() => void applyDraft()}
           >
             Save

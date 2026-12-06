@@ -626,6 +626,13 @@ input {
 }
 
 .axis-values-dialog button:disabled,
+.axis-values-dialog select:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
+.axis-values-dialog[aria-busy="true"] button:disabled,
+.axis-values-dialog[aria-busy="true"] select:disabled,
 .axis-values-dialog__close[aria-disabled="true"] {
   cursor: wait;
   opacity: 0.65;

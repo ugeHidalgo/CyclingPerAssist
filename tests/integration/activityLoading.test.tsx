@@ -1,9 +1,9 @@
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { SelectedActivity } from "../../src/domain/activity.ts";
+import type { AxisSelection, SelectedActivity } from "../../src/domain/activity.ts";
 import { ActivityImportError } from "../../src/domain/importError.ts";
 import { parseFitActivity } from "../../src/adapters/fitActivity.ts";
 import { ActivityScreen } from "../../src/app/ActivityScreen.tsx";
@@ -13,14 +13,15 @@ vi.mock("../../src/adapters/fitActivity.ts", () => ({
   parseFitActivity: vi.fn(),
 }));
 
-vi.mock("../../src/components/SpeedChart.tsx", async () => {
+vi.mock("../../src/components/GenericDataChart.tsx", async () => {
   const { createElement } = await import("react");
 
   return {
-    SpeedChart: ({ activity }: { activity: SelectedActivity }) =>
+    GenericDataChart: ({ activity, selection }: { activity: SelectedActivity; selection: AxisSelection }) =>
       createElement("div", {
         role: "img",
         "aria-label": `Speed chart for ${activity.fileName}`,
+        "data-selection": JSON.stringify(selection),
       }),
   };
 });
@@ -73,6 +74,81 @@ afterEach(() => {
 });
 
 describe("activity loading screen", () => {
+  it("blocks interaction during a failed axis refresh, preserves the chart, and restores interaction after retry", async () => {
+    const user = userEvent.setup();
+    let failNextRead = false;
+    const records: NonNullable<SelectedActivity["records"]> = new Proxy([{
+      recordIndex: 0,
+      fields: {
+        timestamp: { kind: "timestamp", value: new Date("2024-01-01T00:00:00Z") },
+        distance: { kind: "number", value: 10, unit: "m" },
+        speed: { kind: "number", value: 4, unit: "m/s" },
+      },
+    }], {
+      get(target, property, receiver) {
+        if (property === "0" && failNextRead) {
+          failNextRead = false;
+          throw new Error("Temporary chart projection failure");
+        }
+        return Reflect.get(target, property, receiver);
+      },
+    });
+    vi.mocked(parseFitActivity).mockResolvedValue({ ...createActivity("refresh.fit"), records });
+    const { container } = render(<ActivityScreen />);
+    await waitFor(() => expect(screen.queryByText("Loading panel setup...")).not.toBeInTheDocument());
+    await user.upload(screen.getByLabelText("Activity file"), new File(["FIT"], "refresh.fit"));
+    await waitForActivity("refresh.fit");
+
+    async function openDialog() {
+      await user.click(screen.getByRole("button", { name: "Options" }));
+      await user.click(screen.getByRole("menuitem", { name: "Axis Values" }));
+      return screen.getByRole("dialog", { name: "Axis Values" });
+    }
+
+    let dialog = await openDialog();
+    await user.selectOptions(within(dialog).getByRole("combobox", { name: "Horiz." }), "timestamp");
+    await user.selectOptions(within(dialog).getByRole("combobox", { name: "Vert." }), "speed");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Axis Values" })).not.toBeInTheDocument());
+    const chart = screen.getByRole("img", { name: "Speed chart for refresh.fit" });
+    const previousSelection = chart.getAttribute("data-selection");
+    const content = container.querySelector(".activity-screen__content");
+    expect(content).not.toBeNull();
+
+    dialog = await openDialog();
+    await user.selectOptions(within(dialog).getByRole("combobox", { name: "Horiz." }), "distance");
+    failNextRead = true;
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect(content).toHaveAttribute("inert");
+    expect(content).toHaveAttribute("aria-busy", "true");
+    expect(within(dialog).getByRole("status")).toHaveTextContent("Refreshing chart...");
+    expect(container.querySelector(".activity-screen__setup-loading")).toHaveTextContent("Refreshing chart...");
+    expect(within(dialog).getByRole("button", { name: "Save" })).toBeDisabled();
+
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(/temporary chart projection failure/i);
+    expect(content).not.toHaveAttribute("inert");
+    expect(content).toHaveAttribute("aria-busy", "false");
+    expect(within(dialog).queryByRole("status")).not.toBeInTheDocument();
+    expect(container.querySelector(".activity-screen__setup-loading")).not.toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Speed chart for refresh.fit" })).toHaveAttribute("data-selection", previousSelection);
+    expect(screen.getByRole("heading", { name: "Speed / Record timestamp (raw)" })).toBeInTheDocument();
+    expect(screen.getByText("refresh.fit", { exact: true })).toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Retry chart refresh" }));
+    expect(content).toHaveAttribute("inert");
+    expect(within(dialog).getByRole("status")).toHaveTextContent("Refreshing chart...");
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Axis Values" })).not.toBeInTheDocument());
+    expect(content).not.toHaveAttribute("inert");
+    expect(content).toHaveAttribute("aria-busy", "false");
+    expect(container.querySelector(".activity-screen__setup-loading")).not.toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Speed chart for refresh.fit" })).toHaveAttribute(
+      "data-selection",
+      JSON.stringify({ horizontalDataField: "distance", verticalDataField: "speed" }),
+    );
+    expect(screen.getByRole("heading", { name: "Speed / Distance" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Options" })).toBeEnabled();
+  });
+
   it("edits the panel title while an unconfigured chart remains blank", async () => {
     const user = userEvent.setup();
     const file = await loadActivityFile("valid-activity.fit");

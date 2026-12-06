@@ -100,12 +100,12 @@ describe("activity timeline", () => {
     });
 
     it("represents duplicate and non-monotonic values and permits the same field on both axes", () => {
-      const sameFieldObservations = observations.slice(0, 3).map((observation, index) =>
+      const sameFieldObservations = observations.slice(0, 4).map((observation, index) =>
         index === 1 ? {
           ...observation,
           fields: {
             ...observation.fields,
-            distance: { kind: "number" as const, value: 12, unit: "m" },
+            distance: { kind: "number" as const, value: 10, unit: "m" },
           },
         } : observation);
       const points = buildChartPoints(sameFieldObservations, {
@@ -114,11 +114,62 @@ describe("activity timeline", () => {
       });
       expect(points.map(({ horizontalValue, verticalValue }) => [horizontalValue, verticalValue])).toEqual([
         [{ kind: "number", value: 0, unit: "m" }, { kind: "number", value: 0, unit: "m" }],
-        [{ kind: "number", value: 12, unit: "m" }, { kind: "number", value: 12, unit: "m" }],
         [{ kind: "number", value: 10, unit: "m" }, { kind: "number", value: 10, unit: "m" }],
+        [{ kind: "number", value: 10, unit: "m" }, { kind: "number", value: 10, unit: "m" }],
+        [{ kind: "number", value: 8, unit: "m" }, { kind: "number", value: 8, unit: "m" }],
       ]);
-      expect(points.map(({ sourceRecordIndex }) => sourceRecordIndex)).toEqual([0, 1, 2]);
+      expect(points.map(({ sourceRecordIndex }) => sourceRecordIndex)).toEqual([0, 1, 2, 3]);
       expect(points[1].gapBefore).toBe(false);
+    });
+
+    it("omits missing horizontal, vertical and both values without inventing pause or boundary points", () => {
+      const number = (value: number, unit: string) => ({ kind: "number" as const, value, unit });
+      const missing = { kind: "missing" as const };
+      const records = [
+        { recordIndex: 0, fields: { distance: missing, speed: number(1, "m/s") } },
+        { recordIndex: 1, fields: { distance: number(0, "m"), speed: number(0, "m/s") } },
+        {
+          recordIndex: 2,
+          fields: { distance: number(1, "m"), speed: missing },
+          pauseAfterRecord: { startElapsedSeconds: 2, endElapsedSeconds: 3 },
+        },
+        { recordIndex: 3, fields: { distance: missing, speed: missing } },
+        { recordIndex: 4, fields: { distance: number(3, "m"), speed: number(4, "m/s") } },
+        { recordIndex: 5, fields: { distance: number(3, "m"), speed: number(5, "m/s") } },
+        { recordIndex: 6, fields: { distance: number(2, "m"), speed: number(6, "m/s") } },
+        { recordIndex: 7, fields: { distance: number(4, "m"), speed: missing } },
+      ];
+
+      expect(buildChartPoints(records, {
+        horizontalDataField: "distance",
+        verticalDataField: "speed",
+      })).toEqual([
+        { horizontalValue: number(0, "m"), verticalValue: number(0, "m/s"), sourceRecordIndex: 1, gapBefore: false },
+        { horizontalValue: number(3, "m"), verticalValue: number(4, "m/s"), sourceRecordIndex: 4, gapBefore: true },
+        { horizontalValue: number(3, "m"), verticalValue: number(5, "m/s"), sourceRecordIndex: 5, gapBefore: false },
+        { horizontalValue: number(2, "m"), verticalValue: number(6, "m/s"), sourceRecordIndex: 6, gapBefore: false },
+      ]);
+    });
+
+    it("marks a pause between consecutive records without adding a synthetic observation", () => {
+      const records = observations.slice(3, 5);
+      expect(buildChartPoints(records, {
+        horizontalDataField: "distance",
+        verticalDataField: "enhanced_speed",
+      })).toEqual([
+        {
+          horizontalValue: { kind: "number", value: 8, unit: "m" },
+          verticalValue: { kind: "number", value: 6, unit: "m/s" },
+          sourceRecordIndex: 3,
+          gapBefore: false,
+        },
+        {
+          horizontalValue: { kind: "number", value: 9, unit: "m" },
+          verticalValue: { kind: "number", value: 8, unit: "m/s" },
+          sourceRecordIndex: 4,
+          gapBefore: true,
+        },
+      ]);
     });
 
     it("projects raw timestamps rather than substituting derived elapsed time", () => {

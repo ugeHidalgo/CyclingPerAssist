@@ -2,7 +2,7 @@ import { createElement, type ReactNode } from "react";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SelectedActivity } from "../../src/domain/activity.ts";
-import { SpeedChart } from "../../src/components/SpeedChart.tsx";
+import { GenericDataChart } from "../../src/components/GenericDataChart.tsx";
 
 vi.mock("recharts", async () => {
   type AxisLabel = string | { value: string };
@@ -110,10 +110,10 @@ const activity: SelectedActivity = {
   warnings: [{ type: "missing-speed", count: 1 }],
 };
 
-describe("speed chart contract", () => {
+describe("generic chart contract", () => {
   it("plots selected generic fields with units and disconnected gaps", () => {
     render(
-      <SpeedChart
+      <GenericDataChart
         activity={activity}
         selection={{ horizontalDataField: "distance", verticalDataField: "enhanced_speed" }}
       />,
@@ -147,7 +147,7 @@ describe("speed chart contract", () => {
 
   it("labels the raw timestamp axis rather than derived elapsed time", () => {
     render(
-      <SpeedChart
+      <GenericDataChart
         activity={activity}
         selection={{ horizontalDataField: "timestamp", verticalDataField: "enhanced_speed" }}
       />,

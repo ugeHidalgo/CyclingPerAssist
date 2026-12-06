@@ -30,6 +30,7 @@ const MISSING_FIELD: FieldValue = { kind: "missing" };
 const POWER_PHASE_FIELDS = new Set([
   "left_power_phase", "right_power_phase", "left_power_phase_peak", "right_power_phase_peak",
 ]);
+const STROKE_TYPES = new Set(["no_event", "other", "serve", "forehand", "backhand", "smash"]);
 
 export class FitActivityDecodeError extends ActivityImportError {
   constructor(cause: unknown) {
@@ -57,12 +58,45 @@ function getSpeed(record: ParsedRecord): number | null {
 }
 
 function getFieldValue(record: ParsedRecord, field: AxisFieldDefinition): FieldValue {
-  const raw: unknown = Reflect.get(record, field.id);
+  const raw: unknown = Reflect.get(record, field.id === "speed_1s" ? "speed1s" : field.id);
   if (field.id === "timestamp") {
     return raw instanceof Date && isValidDate(raw) ? { kind: "timestamp", value: raw } : MISSING_FIELD;
   }
-  // FIT packs the balance and its side into a bit field, not a scalar measurement.
-  if (field.id === "left_right_balance") return MISSING_FIELD;
+  if (field.id === "left_right_balance") {
+    if (typeof raw !== "object" || raw === null) return MISSING_FIELD;
+    const value: unknown = Reflect.get(raw, "value");
+    const right: unknown = Reflect.get(raw, "right");
+    if (typeof value !== "number" || !Number.isInteger(value) || value < 0 || value > 100 ||
+        typeof right !== "boolean") return MISSING_FIELD;
+    return {
+      kind: "component-array",
+      components: { [right ? "right_percent" : "left_percent"]: { value, unit: "%" } },
+    };
+  }
+  if (field.id === "speed_1s" && Array.isArray(raw)) {
+    const components: Record<string, { value: number; unit: string } | null> = {};
+    for (const [index, value] of raw.entries()) {
+      components[`sample_${index + 1}`] = typeof value === "number" && Number.isFinite(value)
+        ? { value, unit: "m/s" } : null;
+    }
+    return Object.values(components).some((value) => value !== null)
+      ? { kind: "component-array", components } : MISSING_FIELD;
+  }
+  if (field.id === "compressed_speed_distance" && Array.isArray(raw)) {
+    const [low, high] = raw;
+    if (Number.isInteger(low) && low >= 0 && low <= 255 &&
+        Number.isInteger(high) && high >= 0 && high <= 255) {
+      return {
+        kind: "component-array",
+        components: {
+          speed: { value: (low | ((high & 0x0f) << 8)) / 100, unit: "m/s" },
+          // Compressed distance needs an accumulator; its low bits alone are not an absolute distance.
+          distance: null,
+        },
+      };
+    }
+    return MISSING_FIELD;
+  }
   if (POWER_PHASE_FIELDS.has(field.id) && Array.isArray(raw)) {
     const components: Record<string, { value: number; unit: string } | null> = {};
     for (const [index, name] of ["start", "end"].entries()) {
@@ -74,12 +108,17 @@ function getFieldValue(record: ParsedRecord, field: AxisFieldDefinition): FieldV
       ? { kind: "component-array", components } : MISSING_FIELD;
   }
   if (field.valueKind === "category") {
-    return typeof raw === "string" && raw.length > 0
-      ? { kind: "category", value: raw } : MISSING_FIELD;
+    if (field.id === "stroke_type" && typeof raw === "string" && STROKE_TYPES.has(raw)) {
+      return { kind: "category", value: raw };
+    }
+    if (field.id === "zone" && typeof raw === "number" && Number.isInteger(raw) && raw >= 0 && raw < 255) {
+      return { kind: "category", value: `Zone ${raw}` };
+    }
+    return MISSING_FIELD;
   }
   if (field.valueKind !== "number") return MISSING_FIELD;
   return typeof raw === "number" && Number.isFinite(raw)
-    ? { kind: "number", value: raw, unit: field.unit ?? "" } : MISSING_FIELD;
+    ? { kind: "number", value: raw, unit: field.unit ?? "unitless" } : MISSING_FIELD;
 }
 
 function mapRecord(record: ParsedRecord, recordIndex: number, startTime: Date): ActivityObservation {

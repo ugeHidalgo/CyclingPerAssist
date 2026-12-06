@@ -17,7 +17,7 @@ import type {
 import { HORIZONTAL_AXIS_FIELDS, VERTICAL_AXIS_FIELDS } from "../domain/axisFields.ts";
 import { buildChartPoints } from "../domain/timeline.ts";
 
-interface SpeedChartProps {
+interface GenericDataChartProps {
   activity: SelectedActivity;
   selection: AxisSelection;
   points?: readonly ChartPoint[];
@@ -51,7 +51,7 @@ function axisLabel(fieldId: string, fields: readonly AxisFieldDefinition[]) {
   return field ? `${field.label}${field.unit ? ` (${field.unit})` : ""}` : fieldId;
 }
 
-export function SpeedChart({ activity, selection, points }: SpeedChartProps) {
+export function GenericDataChart({ activity, selection, points }: GenericDataChartProps) {
   if (selection.horizontalDataField === null || selection.verticalDataField === null) return null;
 
   const horizontalField = HORIZONTAL_AXIS_FIELDS.find((field) => field.id === selection.horizontalDataField)

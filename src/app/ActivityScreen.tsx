@@ -2,7 +2,7 @@ import { useEffect, useReducer, useRef, useState } from "react";
 import { parseFitActivity } from "../adapters/fitActivity.ts";
 import { DataPanel } from "../components/DataPanel/DataPanel.tsx";
 import { ImportError } from "../components/ImportError.tsx";
-import { SpeedChart } from "../components/SpeedChart.tsx";
+import { GenericDataChart } from "../components/GenericDataChart.tsx";
 import { AreaDataTitle } from "../components/AreaDataTitle.tsx";
 import { AboutDialog } from "../components/AboutDialog.tsx";
 import { SaveConfirmation } from "../components/SaveConfirmation.tsx";
@@ -658,7 +658,7 @@ export function ActivityScreen() {
                 )}
                 {activity && axisSelection.horizontalDataField !== null &&
                   axisSelection.verticalDataField !== null && axisWarnings.length === 0 && currentProjection && (
-                    <SpeedChart activity={activity} selection={axisSelection} points={currentProjection.points} />
+                    <GenericDataChart activity={activity} selection={axisSelection} points={currentProjection.points} />
                   )}
               </>
             }
