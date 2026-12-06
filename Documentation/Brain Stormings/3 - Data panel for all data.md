@@ -32,6 +32,8 @@ the implemented behavior.
   inventory are not added automatically.
 - The activity model retains source-independent observations and the values necessary to use
   the selected fields.
+- The `time_from_course` selection means derived elapsed seconds since the activity start,
+  including pauses, on either axis. It does not use the raw FIT course-relative field.
 - Display meaningful field names and units. Do not silently change original measurements
   or treat missing values as zero. Points missing either selected value are omitted, and
   gaps in the data must remain visible rather than being silently connected.

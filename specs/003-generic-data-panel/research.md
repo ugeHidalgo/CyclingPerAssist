@@ -26,6 +26,10 @@
 
 **Rationale**: This uses the existing fit-file-parser integration and retains documented units through explicit field metadata. Pauses remain source-derived intervals.
 
+The `time_from_course` axis identifier represents derived elapsed seconds from the activity
+start, including pauses, on both axes. It does not expose the raw FIT field of the same name;
+records without valid timestamps have no elapsed value.
+
 **Alternatives considered**:
 - Parse FIT binary manually: rejected as a new parser when the project already has a tested FIT adapter.
 - Convert every field to a number: rejected because categorical and array/compressed fields require documented representations.

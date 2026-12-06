@@ -122,17 +122,20 @@ function getFieldValue(record: ParsedRecord, field: AxisFieldDefinition): FieldV
 }
 
 function mapRecord(record: ParsedRecord, recordIndex: number, startTime: Date): ActivityObservation {
+  const timestamp = isValidDate(record.timestamp) ? record.timestamp : undefined;
+  const elapsedSeconds = timestamp ? (timestamp.getTime() - startTime.getTime()) / 1000 : undefined;
   const fields: ActivityObservation["fields"] = {};
   for (const field of VERTICAL_AXIS_FIELDS) {
-    fields[field.id] = getFieldValue(record, field);
+    if (field.id !== "time_from_course") fields[field.id] = getFieldValue(record, field);
   }
-  const timestamp = isValidDate(record.timestamp) ? record.timestamp : undefined;
+  fields.time_from_course = elapsedSeconds === undefined
+    ? MISSING_FIELD : { kind: "number", value: elapsedSeconds, unit: "s" };
   const distance = fields.distance;
   return {
     recordIndex,
     ...(timestamp ? {
       timestamp,
-      elapsedSeconds: (timestamp.getTime() - startTime.getTime()) / 1000,
+      elapsedSeconds,
     } : {}),
     ...(distance?.kind === "number" ? { distance: distance.value } : {}),
     fields,

@@ -45,14 +45,14 @@ describe("fixed axis field inventories", () => {
   it("provides meaningful labels and units for the field definitions", () => {
     expect(HORIZONTAL_AXIS_FIELDS).toEqual([
       { id: "timestamp", label: "Record timestamp (raw)", category: "Horizontal", valueKind: "timestamp" },
-      { id: "time_from_course", label: "Time from course", unit: "s", category: "Horizontal", valueKind: "number" },
+      { id: "time_from_course", label: "Elapsed time (derived)", unit: "s", category: "Horizontal", valueKind: "number" },
       { id: "distance", label: "Distance", unit: "m", category: "Horizontal", valueKind: "number" },
     ]);
 
     const definitions = new Map(VERTICAL_AXIS_FIELDS.map((field) => [field.id, field]));
     for (const [id, label, unit, valueKind] of [
       ["timestamp", "Record timestamp (raw)", undefined, "timestamp"],
-      ["time_from_course", "Time from course", "s", "number"],
+      ["time_from_course", "Elapsed time (derived)", "s", "number"],
       ["position_lat", "Latitude", "degrees", "number"],
       ["position_long", "Longitude", "degrees", "number"],
       ["speed", "Speed", "m/s", "number"],
