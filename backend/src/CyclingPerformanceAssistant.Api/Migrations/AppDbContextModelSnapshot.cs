@@ -22,6 +22,39 @@ namespace CyclingPerformanceAssistant.Api.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("CyclingPerformanceAssistant.Api.Data.MutationReceipt", b =>
+                {
+                    b.Property<Guid>("OperationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("operation_id");
+
+                    b.Property<string>("Method")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("method");
+
+                    b.Property<Guid>("PanelId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("panel_id");
+
+                    b.Property<string>("RequestFingerprint")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("request_fingerprint");
+
+                    b.Property<Guid?>("ResultRevision")
+                        .HasColumnType("uuid")
+                        .HasColumnName("result_revision");
+
+                    b.Property<int>("StatusCode")
+                        .HasColumnType("integer")
+                        .HasColumnName("status_code");
+
+                    b.HasKey("OperationId");
+
+                    b.ToTable("mutation_receipts", (string)null);
+                });
+
             modelBuilder.Entity("CyclingPerformanceAssistant.Api.Data.PanelSetup", b =>
                 {
                     b.Property<Guid>("Id")
@@ -40,6 +73,10 @@ namespace CyclingPerformanceAssistant.Api.Migrations
                         .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("owner_id");
+
+                    b.Property<Guid>("Revision")
+                        .HasColumnType("uuid")
+                        .HasColumnName("revision");
 
                     b.Property<string>("SourceFileName")
                         .HasColumnType("text")
@@ -73,8 +110,7 @@ namespace CyclingPerformanceAssistant.Api.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("OwnerId")
-                        .IsUnique();
+                    b.HasIndex("OwnerId");
 
                     b.ToTable("panel_setups", null, t =>
                         {
@@ -84,6 +120,33 @@ namespace CyclingPerformanceAssistant.Api.Migrations
 
                             t.HasCheckConstraint("ck_panel_source", "source_handle_id IS NULL OR source_file_name IS NOT NULL");
                         });
+                });
+
+            modelBuilder.Entity("CyclingPerformanceAssistant.Api.Data.PanelTombstone", b =>
+                {
+                    b.Property<Guid>("PanelId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("panel_id");
+
+                    b.Property<string>("OwnerId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("owner_id");
+
+                    b.HasKey("PanelId");
+
+                    b.ToTable("panel_tombstones", (string)null);
+                });
+
+            modelBuilder.Entity("CyclingPerformanceAssistant.Api.Data.WorkspaceInitialization", b =>
+                {
+                    b.Property<string>("OwnerId")
+                        .HasColumnType("text")
+                        .HasColumnName("owner_id");
+
+                    b.HasKey("OwnerId");
+
+                    b.ToTable("workspace_initializations", (string)null);
                 });
 #pragma warning restore 612, 618
         }

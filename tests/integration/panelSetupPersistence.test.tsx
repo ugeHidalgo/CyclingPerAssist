@@ -9,6 +9,7 @@ import type { AxisSelection, ChartPoint, SelectedActivity } from "../../src/doma
 import {
   createActivityHandleId, getActivityFileHandle, storeActivityFileHandle, supportsPersistentActivityFileHandles,
 } from "../../src/storage/activityFileHandles.ts";
+import { storePendingMutation } from "../../src/storage/pendingPanelMutations.ts";
 
 vi.mock("../../src/adapters/fitActivity.ts", () => ({ parseFitActivity: vi.fn() }));
 vi.mock("../../src/storage/activityFileHandles.ts", async (importOriginal) => ({
@@ -32,7 +33,9 @@ vi.mock("../../src/components/GenericDataChart.tsx", async () => {
   };
 });
 
-const endpoint = "/api/v1/panel-setup";
+const endpoint = "/api/v1/panel-setups";
+const revision = "3025f311-04d9-4c5d-b58b-5daa1f82a074";
+const nextRevision = "7e324a4a-0a17-4dcf-b74e-1e4ce27ae48c";
 const saved = {
   id: "eb31099b-1c01-4739-8414-371166d52a48",
   ownerId: "default",
@@ -47,6 +50,17 @@ const configured = {
   horizontalDataField: "distance",
   verticalDataField: "enhanced_speed",
 };
+
+function collection(panel: object | null, panelRevision = revision): Response {
+  return Response.json({
+    initialized: panel !== null,
+    panels: panel === null ? [] : [{ ...panel, revision: panelRevision }],
+  });
+}
+
+function savedResponse(): Response {
+  return new Response(null, { status: 204, headers: { "Panel-Revision": nextRevision } });
+}
 
 function genericActivity(fileName: string, missing?: "distance" | "enhanced_speed"): SelectedActivity {
   return {
@@ -157,7 +171,8 @@ beforeEach(() => {
     startTimeSource: "activity", observations: [{ elapsedSeconds: 0, speedMps: 1.5 }],
     pauseIntervals: [], warnings: [],
   });
-  fetchMock.mockResolvedValue(Response.json(saved));
+  localStorage.clear();
+  fetchMock.mockImplementation(async () => collection(saved));
 });
 
 afterEach(() => {
@@ -168,7 +183,7 @@ afterEach(() => {
 describe("panel setup persistence (T024)", () => {
   describe("axis persistence (T035)", () => {
     beforeEach(() => {
-      fetchMock.mockImplementation(async () => Response.json(configured));
+      fetchMock.mockImplementation(async () => collection(configured));
       vi.mocked(parseFitActivity).mockImplementation(async (fileName) => genericActivity(fileName));
     });
 
@@ -201,12 +216,12 @@ describe("panel setup persistence (T024)", () => {
       let committed = { ...configured };
       let writes = 0;
       fetchMock.mockImplementation(async (_input, init) => {
-        if (init?.method !== "PUT") return Response.json(committed);
+        if (init?.method !== "PUT") return collection(committed, writes > 1 ? nextRevision : revision);
         if (++writes === 1) return Response.json(
           { title: "Save unavailable", status: 503 }, { status: 503 },
         );
         committed = { ...committed, ...JSON.parse(String(init.body)) };
-        return Response.json(committed);
+        return savedResponse();
       });
       const view = render(<ActivityScreen />);
       await screen.findByRole("img", { name: `Speed chart for ${saved.source.fileName}` });
@@ -247,7 +262,7 @@ describe("panel setup persistence (T024)", () => {
   });
 
   it("keeps first use blank and performs no write before Save confirmation", async () => {
-    fetchMock.mockResolvedValue(new Response(null, { status: 404 }));
+    fetchMock.mockImplementation(async () => collection(null));
     render(<ActivityScreen />);
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     expect(fetchMock.mock.calls[0][0]).toBe(endpoint);
@@ -259,7 +274,7 @@ describe("panel setup persistence (T024)", () => {
 
   describe("source replacement and restoration (T027)", () => {
     beforeEach(() => {
-      fetchMock.mockResolvedValue(Response.json(configured));
+      fetchMock.mockImplementation(async () => collection(configured));
       vi.mocked(parseFitActivity).mockImplementation(async (fileName) => genericActivity(fileName));
     });
 
@@ -277,7 +292,7 @@ describe("panel setup persistence (T024)", () => {
     });
 
     it("restores a saved elapsed-time axis using derived values", async () => {
-      fetchMock.mockResolvedValue(Response.json({
+      fetchMock.mockImplementation(async () => collection({
         ...configured, horizontalDataField: "time_from_course", verticalDataField: "speed",
       }));
       const { parseFitActivity: parseRealFit } = await vi.importActual<typeof import("../../src/adapters/fitActivity.ts")>(
@@ -366,7 +381,7 @@ describe("panel setup persistence (T024)", () => {
 
     it("does not infer axis selections from a restored legacy source", async () => {
       const user = userEvent.setup();
-      fetchMock.mockResolvedValue(Response.json(saved));
+      fetchMock.mockImplementation(async () => collection(saved));
       render(<ActivityScreen />);
       await screen.findByText(saved.source.fileName, { exact: true });
       await waitFor(() => expect(parseFitActivity).toHaveBeenCalled());
@@ -398,7 +413,7 @@ describe("panel setup persistence (T024)", () => {
       if (reason === "missing") vi.mocked(getActivityFileHandle).mockResolvedValue(null);
       if (reason === "denied" || reason === "prompt") queryPermission.mockResolvedValue(reason);
       if (reason === "unsupported") vi.mocked(supportsPersistentActivityFileHandles).mockReturnValue(false);
-      if (reason === "session-only") fetchMock.mockResolvedValue(Response.json({
+      if (reason === "session-only") fetchMock.mockImplementation(async () => collection({
         ...saved, source: { ...saved.source, handleId: null },
       }));
       if (reason === "deleted-file") getFile.mockRejectedValue(new DOMException("File missing", "NotFoundError"));
@@ -448,6 +463,44 @@ describe("panel setup persistence (T024)", () => {
     expect(closingIsBlocked()).toBe(false);
   });
 
+  it("restores focus to the reloaded panel rather than another panel", async () => {
+    const user = userEvent.setup();
+    queryPermission.mockResolvedValue("prompt");
+    fetchMock.mockResolvedValue(Response.json({
+      initialized: true,
+      panels: [
+        { ...saved, id: "00000000-0000-4000-8000-000000000001", title: "Other panel", source: null, revision },
+        { ...saved, revision },
+      ],
+    }));
+    render(<ActivityScreen />);
+    const reload = await screen.findByRole("button", { name: "Reload activity" });
+    const ownPanel = reload.closest("section[aria-label='Data Panel']");
+    if (!(ownPanel instanceof HTMLElement)) throw new Error("Panel not found");
+    const ownOptions = within(ownPanel).getByRole("button", { name: "Options" });
+    await user.click(reload);
+    await waitFor(() => expect(ownOptions).toHaveFocus());
+    expect(putCalls()).toHaveLength(0);
+  });
+
+  it("protects a recovered unsaved edit while its saved source is still loading", async () => {
+    const { id, ownerId: _ownerId, ...metadata } = saved;
+    await storePendingMutation({
+      operationId: "c3ee2a3d-7c14-4b48-932e-e4847aa7890c",
+      panelId: id,
+      method: "PUT",
+      precondition: `"${revision}"`,
+      request: { ...metadata, title: "Pending edit" },
+    });
+    fetchMock.mockImplementation(async (_input, init) => init?.method === "PUT"
+      ? Response.json({ title: "Unavailable", status: 503 }, { status: 503 })
+      : collection(saved));
+    vi.mocked(getActivityFileHandle).mockReturnValue(new Promise(() => {}));
+    render(<ActivityScreen />);
+    expect(await screen.findByText(/operations could not be confirmed/i)).toBeInTheDocument();
+    expect(closingIsBlocked()).toBe(true);
+  });
+
   it("retains the saved title and allows retry when read authorization is declined", async () => {
     const user = userEvent.setup();
     queryPermission.mockResolvedValue("prompt");
@@ -486,11 +539,16 @@ describe("panel setup persistence (T024)", () => {
 
   it("confirms first Save, sends current metadata and becomes clean only after commit", async () => {
     const user = userEvent.setup();
-    fetchMock.mockResolvedValueOnce(new Response(null, { status: 404 }));
+    fetchMock.mockResolvedValueOnce(collection(null));
     let commit!: (response: Response) => void;
-    fetchMock.mockImplementationOnce(() => new Promise<Response>((resolveResponse) => { commit = resolveResponse; }));
+    let committed: object | null = null;
+    fetchMock.mockImplementationOnce((input, init) => {
+      committed = { ...JSON.parse(String(init?.body)), id: String(input).split("/").at(-1), ownerId: "default" };
+      return new Promise<Response>((resolveResponse) => { commit = resolveResponse; });
+    });
+    fetchMock.mockImplementation(async () => collection(committed, nextRevision));
     render(<ActivityScreen />);
-    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    await screen.findByRole("button", { name: "Options" });
     await editTitle(user, "First save");
     const dialog = await chooseSave(user);
     expect(putCalls()).toHaveLength(0);
@@ -503,7 +561,7 @@ describe("panel setup persistence (T024)", () => {
       horizontalDataField: null, verticalDataField: null, source: null,
     });
     expect(closingIsBlocked()).toBe(true);
-    commit(Response.json({ ...metadata, id: saved.id, ownerId: "default" }));
+    commit(savedResponse());
     await waitFor(() => expect(closingIsBlocked()).toBe(false));
     expect(screen.getByRole("heading", { name: "First save" })).toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: "Data panel title" })).not.toBeInTheDocument();
@@ -512,12 +570,13 @@ describe("panel setup persistence (T024)", () => {
   it("retains unsaved values on a failed save and allows a successful retry", async () => {
     const user = userEvent.setup();
     fetchMock
-      .mockResolvedValueOnce(Response.json(saved))
+      .mockResolvedValueOnce(collection(saved))
       .mockResolvedValueOnce(Response.json(
         { title: "Save failed", detail: "Please retry.", status: 503 },
         { status: 503, headers: { "Content-Type": "application/problem+json" } },
       ))
-      .mockResolvedValueOnce(Response.json({ ...saved, title: "Retry ride" }));
+      .mockResolvedValueOnce(savedResponse())
+      .mockImplementation(async () => collection({ ...saved, title: "Retry ride" }, nextRevision));
     render(<ActivityScreen />);
     await screen.findByRole("heading", { name: saved.title });
     await editTitle(user, "Retry ride");
@@ -552,15 +611,18 @@ describe("panel setup persistence (T024)", () => {
   it("blocks API writes after a local-handle storage failure and retries storage before saving", async () => {
     const user = userEvent.setup();
     vi.stubGlobal("showOpenFilePicker", vi.fn().mockResolvedValue([handle()]));
-    fetchMock.mockImplementation(async (_input, init) => init?.method === "PUT"
-      ? Response.json({ ...JSON.parse(String(init.body)), id: saved.id, ownerId: "default" })
-      : new Response(null, { status: 404 }));
+    let committed: object | null = null;
+    fetchMock.mockImplementation(async (input, init) => {
+      if (init?.method !== "PUT") return collection(committed, committed ? nextRevision : revision);
+      committed = { ...JSON.parse(String(init.body)), id: String(input).split("/").at(-1), ownerId: "default" };
+      return savedResponse();
+    });
     vi.mocked(storeActivityFileHandle)
       .mockRejectedValueOnce(new DOMException("Storage full", "QuotaExceededError"))
       .mockRejectedValueOnce(new DOMException("Storage still full", "QuotaExceededError"))
       .mockResolvedValueOnce(undefined);
     render(<ActivityScreen />);
-    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    await screen.findByRole("button", { name: "Options" });
     await user.click(screen.getByRole("button", { name: "Options" }));
     await user.click(screen.getByRole("menuitem", { name: "Open file picker" }));
     const error = await screen.findByRole("alertdialog");
@@ -589,13 +651,15 @@ describe("panel setup persistence (T024)", () => {
       throw new Error("Identifier generation failed");
     });
     let writes = 0;
-    fetchMock.mockImplementation(async (_input, init) => {
-      if (init?.method !== "PUT") return new Response(null, { status: 404 });
+    let committed: object | null = null;
+    fetchMock.mockImplementation(async (input, init) => {
+      if (init?.method !== "PUT") return collection(committed, committed ? nextRevision : revision);
       if (++writes === 1) return Response.json({ title: "Save unavailable", status: 503 }, { status: 503 });
-      return Response.json({ ...JSON.parse(String(init.body)), id: saved.id, ownerId: "default" });
+      committed = { ...JSON.parse(String(init.body)), id: String(input).split("/").at(-1), ownerId: "default" };
+      return savedResponse();
     });
     render(<ActivityScreen />);
-    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    await screen.findByRole("button", { name: "Options" });
     await user.click(screen.getByRole("button", { name: "Options" }));
     await user.click(screen.getByRole("menuitem", { name: "Open file picker" }));
     let error = await screen.findByRole("alertdialog");
@@ -618,7 +682,7 @@ describe("panel setup persistence (T024)", () => {
 
   it("surfaces a synchronous native-picker failure and removes the picker overlay", async () => {
     const user = userEvent.setup();
-    fetchMock.mockResolvedValue(new Response(null, { status: 404 }));
+    fetchMock.mockImplementation(async () => collection(null));
     vi.stubGlobal("showOpenFilePicker", vi.fn(() => {
       throw new DOMException("Picker blocked", "SecurityError");
     }));

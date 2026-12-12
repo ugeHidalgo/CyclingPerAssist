@@ -132,7 +132,7 @@ async function chooseFields(
 
 beforeEach(() => {
   vi.mocked(parseFitActivity).mockReset().mockResolvedValue(activity);
-  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 404 })));
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ initialized: false, panels: [] })));
 });
 
 afterEach(() => {
@@ -146,7 +146,7 @@ describe("generic activity chart", () => {
     render(<ActivityScreen />);
     await waitFor(() => expect(screen.queryByText("Loading panel setup...")).not.toBeInTheDocument());
     await user.upload(
-      screen.getByLabelText("Activity file"),
+      (await screen.findByLabelText("Activity file")),
       new File(["synthetic FIT"], activity.fileName, { type: "application/octet-stream" }),
     );
     await screen.findByText(activity.fileName, { exact: true });
@@ -166,7 +166,7 @@ describe("generic activity chart", () => {
     render(<ActivityScreen />);
     await waitFor(() => expect(screen.queryByText("Loading panel setup...")).not.toBeInTheDocument());
     await user.upload(
-      screen.getByLabelText("Activity file"),
+      (await screen.findByLabelText("Activity file")),
       new File(["synthetic FIT"], activity.fileName, { type: "application/octet-stream" }),
     );
     expect(await screen.findByText(activity.fileName, { exact: true })).toBeInTheDocument();
@@ -241,7 +241,7 @@ describe("generic activity chart", () => {
     render(<ActivityScreen />);
     await waitFor(() => expect(screen.queryByText("Loading panel setup...")).not.toBeInTheDocument());
     await user.upload(
-      screen.getByLabelText("Activity file"),
+      (await screen.findByLabelText("Activity file")),
       new File(["synthetic FIT"], activity.fileName, { type: "application/octet-stream" }),
     );
     await screen.findByText(activity.fileName, { exact: true });
@@ -270,7 +270,7 @@ describe("generic activity chart", () => {
     render(<ActivityScreen />);
     await waitFor(() => expect(screen.queryByText("Loading panel setup...")).not.toBeInTheDocument());
     await user.upload(
-      screen.getByLabelText("Activity file"),
+      (await screen.findByLabelText("Activity file")),
       new File(["synthetic FIT"], activity.fileName, { type: "application/octet-stream" }),
     );
     await screen.findByText(activity.fileName, { exact: true });
@@ -304,7 +304,7 @@ describe("generic activity chart", () => {
     render(<ActivityScreen />);
     await waitFor(() => expect(screen.queryByText("Loading panel setup...")).not.toBeInTheDocument());
     await user.upload(
-      screen.getByLabelText("Activity file"),
+      (await screen.findByLabelText("Activity file")),
       new File(["synthetic FIT"], activity.fileName, { type: "application/octet-stream" }),
     );
     await screen.findByText(activity.fileName, { exact: true });

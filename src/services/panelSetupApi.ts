@@ -1,7 +1,8 @@
 import type { PanelSetup, SavedPanelSetup } from "../domain/panelSetup.ts";
 import { HORIZONTAL_AXIS_FIELDS, VERTICAL_AXIS_FIELDS } from "../domain/axisFields.ts";
+import { storePendingMutation, type PendingMutation } from "../storage/pendingPanelMutations.ts";
 
-const endpoint = "/api/v1/panel-setup";
+const collectionEndpoint = "/api/v1/panel-setups";
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export class PanelSetupApiError extends Error {
@@ -34,7 +35,7 @@ function parseSource(source: unknown): PanelSetup["source"] {
   return { fileName: source.fileName, handleId: source.handleId };
 }
 
-function parseMetadata(value: unknown): PanelSetup {
+export function parsePanelMetadata(value: unknown): PanelSetup {
   if (!isRecord(value) || !hasKeys(value, [
     "title", "x", "y", "width", "height", "horizontalDataField", "verticalDataField", "source",
   ]) ||
@@ -66,7 +67,7 @@ function parseSetup(value: unknown): SavedPanelSetup {
     throw new PanelSetupApiError("The server returned an invalid panel setup identity.");
   }
   return {
-    ...parseMetadata({
+    ...parsePanelMetadata({
       title: value.title, x: value.x, y: value.y, width: value.width, height: value.height,
       horizontalDataField: value.horizontalDataField, verticalDataField: value.verticalDataField,
       source: value.source,
@@ -75,9 +76,9 @@ function parseSetup(value: unknown): SavedPanelSetup {
   };
 }
 
-async function request(init?: RequestInit): Promise<Response> {
+async function request(init?: RequestInit, path = collectionEndpoint): Promise<Response> {
   try {
-    return await fetch(endpoint, init);
+    return await fetch(path, init);
   } catch (cause) {
     throw new PanelSetupApiError("The setup service is unavailable (network error). Please retry.", null, { cause });
   }
@@ -102,13 +103,59 @@ async function checkResponse(response: Response): Promise<unknown> {
   return body;
 }
 
-export async function getPanelSetup(): Promise<SavedPanelSetup | null> {
-  const response = await request();
-  if (response.status === 404) return null;
-  return parseSetup(await checkResponse(response));
+export interface VersionedPanelSetup extends SavedPanelSetup {
+  readonly revision: string;
 }
 
-export async function savePanelSetup(setup: PanelSetup): Promise<SavedPanelSetup> {
+export async function getPanelSetups(): Promise<{ initialized: boolean; panels: VersionedPanelSetup[] }> {
+  const response = await request(undefined, collectionEndpoint);
+  const body = await checkResponse(response);
+  if (!isRecord(body) || !hasKeys(body, ["initialized", "panels"]) ||
+      typeof body.initialized !== "boolean" || !Array.isArray(body.panels) ||
+      (!body.initialized && body.panels.length !== 0)) {
+    throw new PanelSetupApiError("The server returned an invalid panel collection.");
+  }
+  const panels = body.panels.map((item): VersionedPanelSetup => {
+    if (!isRecord(item) || !hasKeys(item, [
+      "id", "ownerId", "revision", "title", "x", "y", "width", "height",
+      "horizontalDataField", "verticalDataField", "source",
+    ]) || typeof item.revision !== "string" || !uuid.test(item.revision))
+      throw new PanelSetupApiError("The server returned an invalid panel revision.");
+    const { revision, ...setup } = item;
+    return { ...parseSetup(setup), revision };
+  });
+  if (new Set(panels.map((panel) => panel.id)).size !== panels.length)
+    throw new PanelSetupApiError("The server returned duplicate panel identities.");
+  return { initialized: body.initialized, panels };
+}
+
+export async function replayPendingSave(entry: PendingMutation): Promise<{ revision: string }> {
+  if (entry.method !== "PUT" || entry.request === null)
+    throw new PanelSetupApiError("A pending save is required.");
+  parsePanelMetadata(entry.request);
+  await storePendingMutation(entry);
+  const response = await request({
+    method: "PUT",
+    headers: {
+      "Content-Type": "application/json",
+      "Idempotency-Key": entry.operationId,
+      [entry.precondition === "*" ? "If-None-Match" : "If-Match"]: entry.precondition,
+    },
+    body: JSON.stringify(entry.request),
+  }, `${collectionEndpoint}/${entry.panelId}`);
+  if (!response.ok) {
+    await checkResponse(response);
+    throw new PanelSetupApiError("The panel setup operation failed.", response.status);
+  }
+  const revision = response.headers.get("Panel-Revision");
+  if (response.status !== 204 || !revision || !uuid.test(revision))
+    throw new PanelSetupApiError("The server returned an invalid save result.", response.status);
+  return { revision };
+}
+
+export async function savePanelSetup(
+  id: string, setup: PanelSetup, operation: { operationId: string; revision: string | null },
+): Promise<{ revision: string }> {
   if (setup.source.fileName === null && setup.source.handleId !== null) {
     throw new PanelSetupApiError("A filename is required for a stored source handle.");
   }
@@ -121,9 +168,12 @@ export async function savePanelSetup(setup: PanelSetup): Promise<SavedPanelSetup
       fileName: setup.source.fileName, handleId: setup.source.handleId,
     },
   };
-  parseMetadata(metadata);
-  const response = await request({
-    method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(metadata),
+  parsePanelMetadata(metadata);
+  if (!uuid.test(id) || !uuid.test(operation.operationId) ||
+      (operation.revision !== null && !uuid.test(operation.revision)))
+    throw new PanelSetupApiError("A valid panel ID, operation ID and revision are required.");
+  const precondition = operation.revision === null ? "*" : `"${operation.revision}"`;
+  return replayPendingSave({
+    operationId: operation.operationId, panelId: id, method: "PUT", precondition, request: metadata,
   });
-  return parseSetup(await checkResponse(response));
 }

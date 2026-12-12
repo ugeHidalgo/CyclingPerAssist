@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useId,
   useRef,
   useState,
   type ChangeEvent,
@@ -22,6 +23,7 @@ export function ActivityPicker({
   selectedFileName: selectedFileNameProp,
   onFileNameSelected,
 }: ActivityPickerProps) {
+  const inputId = useId();
   const [selectedFileName, setSelectedFileName] = useState(selectedFileNameProp ?? "");
   const internalInputRef = useRef<HTMLInputElement>(null);
   const assignInputRef = useCallback((element: HTMLInputElement | null) => {
@@ -56,10 +58,10 @@ export function ActivityPicker({
 
   return (
     <section className="activity-picker">
-      <label htmlFor="activity-file">Activity file</label>
+      <label htmlFor={inputId}>Activity file</label>
       <input
         ref={assignInputRef}
-        id="activity-file"
+        id={inputId}
         type="file"
         onChange={handleChange}
       />

@@ -31,7 +31,7 @@ public sealed class ApiExceptionHandler(ILogger<ApiExceptionHandler> logger, IPr
                 },
                 Detail = status == 400
                     ? "Send only valid panel setup metadata."
-                    : "Your saved setup has not been replaced. Please retry.",
+                    : "The operation's outcome could not be confirmed. Retry the same operation.",
                 Instance = context.Request.Path
             }
         });

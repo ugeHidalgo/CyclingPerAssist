@@ -1,91 +1,96 @@
+using System.Data;
 using CyclingPerformanceAssistant.Api.Contracts;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
-using NpgsqlTypes;
 
 namespace CyclingPerformanceAssistant.Api.Data;
 
+public sealed record MutationResult(int StatusCode, Guid? Revision = null);
+
 public interface IPanelSetupStore
 {
-    Task<PanelSetupResponse?> GetAsync(CancellationToken cancellationToken);
-    Task<PanelSetupResponse> SaveAsync(UpdatePanelSetupRequest request, CancellationToken cancellationToken);
+    Task<PanelSetupCollectionResponse> GetAsync(CancellationToken cancellationToken);
+    Task<MutationResult> SaveAsync(Guid panelId, Guid operationId, Guid? expectedRevision,
+        string fingerprint, UpdatePanelSetupRequest request, CancellationToken cancellationToken);
 }
 
 public sealed class PanelSetupStore(AppDbContext database) : IPanelSetupStore
 {
-    public async Task<PanelSetupResponse?> GetAsync(CancellationToken cancellationToken)
+    private const string Owner = "default";
+
+    public async Task<PanelSetupCollectionResponse> GetAsync(CancellationToken cancellationToken)
     {
-        var setup = await database.PanelSetups.AsNoTracking()
-            .SingleOrDefaultAsync(panel => panel.OwnerId == "default", cancellationToken);
-        return setup is null ? null : new PanelSetupResponse(
-            setup.Id, setup.OwnerId, setup.Title, setup.XPx, setup.YPx, setup.WidthPx, setup.HeightPx,
-            setup.HorizontalDataField, setup.VerticalDataField,
-            setup.SourceFileName is null ? null : new SourceReference
+        await using var transaction = await database.Database.BeginTransactionAsync(
+            IsolationLevel.RepeatableRead, cancellationToken);
+        var initialized = await database.WorkspaceInitializations.AsNoTracking()
+            .AnyAsync(marker => marker.OwnerId == Owner, cancellationToken);
+        var panels = await database.PanelSetups.AsNoTracking()
+            .Where(panel => panel.OwnerId == Owner)
+            .OrderBy(panel => panel.Id)
+            .ToListAsync(cancellationToken);
+        if (!initialized && panels.Count != 0)
+            throw new InvalidOperationException("The workspace has saved panels but no initialization marker.");
+        await transaction.CommitAsync(cancellationToken);
+        return new PanelSetupCollectionResponse(initialized, panels.Select(panel => new SavedPanelSetupResponse(
+            panel.Id, panel.OwnerId, panel.Revision, panel.Title, panel.XPx, panel.YPx, panel.WidthPx,
+            panel.HeightPx, panel.HorizontalDataField, panel.VerticalDataField,
+            panel.SourceFileName is null ? null : new SourceReference
             {
-                FileName = setup.SourceFileName, HandleId = setup.SourceHandleId
-            });
+                FileName = panel.SourceFileName, HandleId = panel.SourceHandleId
+            })).ToArray());
     }
 
-    public async Task<PanelSetupResponse> SaveAsync(UpdatePanelSetupRequest request, CancellationToken cancellationToken)
+    public async Task<MutationResult> SaveAsync(Guid panelId, Guid operationId, Guid? expectedRevision,
+        string fingerprint, UpdatePanelSetupRequest request, CancellationToken cancellationToken)
     {
-        await database.Database.OpenConnectionAsync(cancellationToken);
-        try
+        await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
+        await database.Database.ExecuteSqlInterpolatedAsync(
+            $"SELECT pg_advisory_xact_lock(hashtextextended({'o' + operationId.ToString()}, 0))", cancellationToken);
+        var receipt = await database.MutationReceipts.AsNoTracking()
+            .SingleOrDefaultAsync(item => item.OperationId == operationId, cancellationToken);
+        if (receipt is not null)
+            return receipt.RequestFingerprint == fingerprint
+                ? new MutationResult(receipt.StatusCode, receipt.ResultRevision)
+                : new MutationResult(StatusCodes.Status409Conflict);
+
+        await database.Database.ExecuteSqlInterpolatedAsync(
+            $"SELECT pg_advisory_xact_lock(hashtextextended({'p' + panelId.ToString()}, 0))", cancellationToken);
+        var panel = await database.PanelSetups.SingleOrDefaultAsync(item => item.Id == panelId, cancellationToken);
+        var deleted = await database.PanelTombstones.AsNoTracking()
+            .AnyAsync(item => item.PanelId == panelId, cancellationToken);
+        var valid = expectedRevision is null
+            ? panel is null && !deleted
+            : panel is not null && panel.OwnerId == Owner && panel.Revision == expectedRevision;
+        var result = valid
+            ? new MutationResult(StatusCodes.Status204NoContent, Guid.NewGuid())
+            : new MutationResult(StatusCodes.Status412PreconditionFailed);
+        if (valid)
         {
-            var connection = (NpgsqlConnection)database.Database.GetDbConnection();
-            await using var command = new NpgsqlCommand(
-                """
-                INSERT INTO panel_setups
-                    (id, owner_id, title, x_px, y_px, width_px, height_px,
-                     horizontal_data_field, vertical_data_field, source_handle_id, source_file_name)
-                VALUES (@id, 'default', @title, @x, @y, @width, @height,
-                        @horizontal, @vertical, @handle, @filename)
-                ON CONFLICT (owner_id) DO UPDATE SET
-                    title = EXCLUDED.title, x_px = EXCLUDED.x_px, y_px = EXCLUDED.y_px,
-                    width_px = EXCLUDED.width_px, height_px = EXCLUDED.height_px,
-                    horizontal_data_field = EXCLUDED.horizontal_data_field,
-                    vertical_data_field = EXCLUDED.vertical_data_field,
-                    source_handle_id = EXCLUDED.source_handle_id, source_file_name = EXCLUDED.source_file_name
-                RETURNING id, owner_id, title, x_px, y_px, width_px, height_px,
-                          horizontal_data_field, vertical_data_field;
-                """, connection);
-            command.Parameters.AddWithValue("id", Guid.NewGuid());
-            command.Parameters.AddWithValue("title", request.Title);
-            command.Parameters.AddWithValue("x", request.X);
-            command.Parameters.AddWithValue("y", request.Y);
-            command.Parameters.AddWithValue("width", request.Width);
-            command.Parameters.AddWithValue("height", request.Height);
-            command.Parameters.Add(new NpgsqlParameter("horizontal", NpgsqlDbType.Text)
+            if (panel is null)
             {
-                Value = (object?)request.HorizontalDataField ?? DBNull.Value
-            });
-            command.Parameters.Add(new NpgsqlParameter("vertical", NpgsqlDbType.Text)
-            {
-                Value = (object?)request.VerticalDataField ?? DBNull.Value
-            });
-            command.Parameters.Add(new NpgsqlParameter("handle", NpgsqlDbType.Uuid)
-            {
-                Value = (object?)request.Source?.HandleId ?? DBNull.Value
-            });
-            command.Parameters.Add(new NpgsqlParameter("filename", NpgsqlDbType.Text)
-            {
-                Value = (object?)request.Source?.FileName ?? DBNull.Value
-            });
-            PanelSetupResponse committed;
-            await using (var reader = await command.ExecuteReaderAsync(cancellationToken))
-            {
-                if (!await reader.ReadAsync(cancellationToken))
-                    throw new InvalidOperationException("The setup upsert returned no committed row.");
-                committed = new PanelSetupResponse(reader.GetGuid(0), reader.GetString(1), reader.GetString(2),
-                    reader.GetInt32(3), reader.GetInt32(4), reader.GetInt32(5), reader.GetInt32(6),
-                    reader.IsDBNull(7) ? null : reader.GetString(7),
-                    reader.IsDBNull(8) ? null : reader.GetString(8),
-                    request.Source);
+                panel = new PanelSetup { Id = panelId, OwnerId = Owner, Title = request.Title };
+                database.PanelSetups.Add(panel);
             }
-            return committed;
+            panel.Revision = result.Revision!.Value;
+            panel.Title = request.Title;
+            panel.XPx = request.X;
+            panel.YPx = request.Y;
+            panel.WidthPx = request.Width;
+            panel.HeightPx = request.Height;
+            panel.HorizontalDataField = request.HorizontalDataField;
+            panel.VerticalDataField = request.VerticalDataField;
+            panel.SourceFileName = request.Source?.FileName;
+            panel.SourceHandleId = request.Source?.HandleId;
+            await database.Database.ExecuteSqlInterpolatedAsync(
+                $"INSERT INTO workspace_initializations (owner_id) VALUES ({Owner}) ON CONFLICT (owner_id) DO NOTHING",
+                cancellationToken);
         }
-        finally
+        database.MutationReceipts.Add(new MutationReceipt
         {
-            await database.Database.CloseConnectionAsync();
-        }
+            OperationId = operationId, PanelId = panelId, Method = "PUT",
+            RequestFingerprint = fingerprint, StatusCode = result.StatusCode, ResultRevision = result.Revision
+        });
+        await database.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return result;
     }
 }

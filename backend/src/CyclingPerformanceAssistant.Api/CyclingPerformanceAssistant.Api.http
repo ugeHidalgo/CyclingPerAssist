@@ -1,16 +1,20 @@
 @CyclingPerformanceAssistant.Api_HostAddress = http://localhost:5000
+@panelId = eb31099b-1c01-4739-8414-371166d52a48
+@operationId = c3ee2a3d-7c14-4b48-932e-e4847aa7890c
 
 GET {{CyclingPerformanceAssistant.Api_HostAddress}}/weatherforecast/
 Accept: application/json
 
 ###
 
-GET {{CyclingPerformanceAssistant.Api_HostAddress}}/api/v1/panel-setup
+GET {{CyclingPerformanceAssistant.Api_HostAddress}}/api/v1/panel-setups
 Accept: application/json
 
-### Confirmed metadata-only save
-PUT {{CyclingPerformanceAssistant.Api_HostAddress}}/api/v1/panel-setup
+### Create metadata only. Use new panel and operation UUIDs for a different operation.
+PUT {{CyclingPerformanceAssistant.Api_HostAddress}}/api/v1/panel-setups/{{panelId}}
 Content-Type: application/json
+Idempotency-Key: {{operationId}}
+If-None-Match: *
 
 {
   "title": "Morning ride",
@@ -18,12 +22,16 @@ Content-Type: application/json
   "y": 0,
   "width": 640,
   "height": 320,
+  "horizontalDataField": null,
+  "verticalDataField": null,
   "source": null
 }
 
 ### Invalid geometry returns 400 without replacing the saved setup
-PUT {{CyclingPerformanceAssistant.Api_HostAddress}}/api/v1/panel-setup
+PUT {{CyclingPerformanceAssistant.Api_HostAddress}}/api/v1/panel-setups/6b9bfe8c-1315-4c65-ac34-16e6f73b96dd
 Content-Type: application/json
+Idempotency-Key: 2e9335dc-c7ee-4900-94c3-d78b8b766e7f
+If-None-Match: *
 
 {
   "title": "",
@@ -31,6 +39,8 @@ Content-Type: application/json
   "y": 0,
   "width": 199,
   "height": 320,
+  "horizontalDataField": null,
+  "verticalDataField": null,
   "source": null
 }
 

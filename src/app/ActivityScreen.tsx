@@ -1,282 +1,114 @@
-import { useEffect, useReducer, useRef, useState } from "react";
-import { parseFitActivity } from "../adapters/fitActivity.ts";
-import { DataPanel } from "../components/DataPanel/DataPanel.tsx";
-import { ImportError } from "../components/ImportError.tsx";
-import { GenericDataChart } from "../components/GenericDataChart.tsx";
-import { AreaDataTitle } from "../components/AreaDataTitle.tsx";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AboutDialog } from "../components/AboutDialog.tsx";
-import { SaveConfirmation } from "../components/SaveConfirmation.tsx";
-import { getPanelSetup, savePanelSetup, PanelSetupApiError } from "../services/panelSetupApi.ts";
-import {
-  canCheckActivityReadPermission,
-  canRequestActivityReadPermission,
-  createActivityHandleId,
-  getActivityFileHandle,
-  storeActivityFileHandle,
-  supportsPersistentActivityFileHandles,
-  type RequestableActivityFileHandle,
-} from "../storage/activityFileHandles.ts";
-import type { ActivityWarning, AxisSelection, AxisWarning, ChartPoint, SelectedActivity } from "../domain/activity.ts";
-import { HORIZONTAL_AXIS_FIELDS, VERTICAL_AXIS_FIELDS } from "../domain/axisFields.ts";
-import { ActivityImportError } from "../domain/importError.ts";
-import {
-  initialImportState,
-  transitionImportState,
-} from "../domain/importState.ts";
-import {
-  clampPanelPosition,
-  createDefaultPanelSetup,
-  normalizePanelTitle,
-  isPanelSetupDirty,
-  type PanelSetup,
-  type PanelSourceState,
-} from "../domain/panelSetup.ts";
-import { buildChartPoints, getUnavailableAxisFields } from "../domain/timeline.ts";
+import { AreaDataTitle } from "../components/AreaDataTitle.tsx";
+import { ImportError } from "../components/ImportError.tsx";
+import { PanelController } from "../components/DataPanel/PanelController.tsx";
+import { createDefaultPanelSetup, createLivePanel, isPanelSetupDirty } from "../domain/panelSetup.ts";
+import { createWorkspace, restoreWorkspace, type Workspace } from "../domain/workspaceState.ts";
+import { getPanelSetups, parsePanelMetadata, replayPendingSave } from "../services/panelSetupApi.ts";
+import { listPendingMutations, removePendingMutation, type PendingMutation } from "../storage/pendingPanelMutations.ts";
 
-function toImportError(error: unknown): ActivityImportError {
-  if (error instanceof ActivityImportError) {
-    return error;
+interface LoadedWorkspace {
+  workspace: Workspace;
+  unresolved: Array<{ operation: PendingMutation; reason: string }>;
+}
+
+async function loadWorkspace(): Promise<LoadedWorkspace> {
+  const pending = await listPendingMutations();
+  const unresolved: LoadedWorkspace["unresolved"] = [];
+  for (const operation of pending) {
+    if (operation.method !== "PUT" || operation.request === null) {
+      unresolved.push({ operation, reason: "This operation cannot yet be recovered." });
+      continue;
+    }
+    try {
+      const setup = parsePanelMetadata(operation.request);
+      const result = await replayPendingSave(operation);
+      const current = (await getPanelSetups()).panels.find((panel) => panel.id === operation.panelId);
+      if (!current || current.revision !== result.revision || isPanelSetupDirty(current, setup)) {
+        unresolved.push({ operation, reason: "The saved panel changed before it could be reconciled." });
+        continue;
+      }
+      await removePendingMutation(operation.operationId);
+    } catch (cause) {
+      unresolved.push({
+        operation,
+        reason: cause instanceof Error ? cause.message : "The operation could not be recovered.",
+      });
+    }
   }
-
-  return new ActivityImportError("invalid", { cause: error });
-}
-
-function describeWarning(warning: ActivityWarning): string {
-  const recordLabel = warning.count === 1 ? "record" : "records";
-
-  if (warning.type === "omitted-timestamp-less-records") {
-    return `Omitted ${warning.count} ${recordLabel} without timestamps from the elapsed-time timeline.`;
+  const collection = await getPanelSetups();
+  let workspace = collection.initialized
+    ? restoreWorkspace(collection.panels)
+    : pending.length === 0
+      ? createWorkspace(createDefaultPanelSetup({ widthPx: 800, heightPx: 600 }))
+      : { ...restoreWorkspace([]), initialization: "uninitialized" as const };
+  for (const { operation } of unresolved) {
+    if (operation.method !== "PUT" || operation.request === null) continue;
+    const setup = parsePanelMetadata(operation.request);
+    const existing = workspace.panels[operation.panelId];
+    if (existing) {
+      workspace = {
+        ...workspace,
+        panels: {
+          ...workspace.panels,
+          [operation.panelId]: { ...existing, current: setup },
+        },
+      };
+    } else {
+      const panel = createLivePanel(operation.panelId, `Panel ${workspace.nextLabel}`, setup, null, null);
+      workspace = {
+        ...workspace,
+        panels: { ...workspace.panels, [panel.id]: panel },
+        stacking: [...workspace.stacking, panel.id],
+        nextLabel: workspace.nextLabel + 1,
+      };
+    }
   }
-
-  return `Speed is missing from ${warning.count} ${recordLabel}.`;
-}
-
-interface PendingActivityHandle {
-  id: string | null;
-  handle: FileSystemFileHandle;
-}
-
-interface AppliedChartProjection {
-  readonly activity: SelectedActivity;
-  readonly selection: AxisSelection;
-  readonly points: readonly ChartPoint[];
-}
-
-function sameAxisSelection(left: AxisSelection, right: AxisSelection): boolean {
-  return left.horizontalDataField === right.horizontalDataField &&
-    left.verticalDataField === right.verticalDataField;
-}
-
-function axisFieldName(fieldId: string): string {
-  return [...HORIZONTAL_AXIS_FIELDS, ...VERTICAL_AXIS_FIELDS]
-    .find((field) => field.id === fieldId)?.label ?? fieldId;
+  return { workspace, unresolved };
 }
 
 export function ActivityScreen() {
-  const [state, dispatch] = useReducer(
-    transitionImportState,
-    initialImportState,
-  );
-  const requestId = useRef(0);
   const dataAreaRef = useRef<HTMLDivElement>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const initializedPanel = useRef(false);
-  const [filePickerState, setFilePickerState] = useState<
-    "closed" | "opening" | "open"
-  >("closed");
-  const [panelSetup, setPanelSetup] = useState<PanelSetup>(() =>
-    createDefaultPanelSetup({ widthPx: 800, heightPx: 600 }),
-  );
-  const [panelSource, setPanelSource] = useState<PanelSourceState>({
-    status: "none",
-  });
-  const [dismissedErrorRequestId, setDismissedErrorRequestId] = useState<
-    number | null
-  >(null);
-  const [titleEditing, setTitleEditing] = useState(false);
-  const [titleDraft, setTitleDraft] = useState("");
+  const aboutFocus = useRef<HTMLElement | null>(null);
+  const [loaded, setLoaded] = useState<LoadedWorkspace | null>(null);
+  const [loadError, setLoadError] = useState<Error | null>(null);
+  const [loadErrorVisible, setLoadErrorVisible] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [gridVisible, setGridVisible] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
-  const [setupLoading, setSetupLoading] = useState(true);
-  const [setupLoaded, setSetupLoaded] = useState(false);
-  const [reloadHandle, setReloadHandle] = useState<RequestableActivityFileHandle | null>(null);
-  const [restoringActivity, setRestoringActivity] = useState(false);
-  const [lastConfirmed, setLastConfirmed] = useState<PanelSetup | null>(null);
-  const [savePrompt, setSavePrompt] = useState<PanelSetup | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [operationError, setOperationError] = useState<{
-    error: Error; title: string; message: string;
-  } | null>(null);
-  const [axisWarnings, setAxisWarnings] = useState<AxisWarning[]>([]);
-  const [axisRefreshing, setAxisRefreshing] = useState(false);
-  const [axisRefreshError, setAxisRefreshError] = useState<Error | null>(null);
-  const [chartProjection, setChartProjection] = useState<AppliedChartProjection | null>(null);
-  const setupRef = useRef(panelSetup);
-  setupRef.current = panelSetup;
-  const pendingHandle = useRef<PendingActivityHandle | null>(null);
-  const successfulSource = useRef<PanelSourceState>({ status: "none" });
-  const returnFocus = useRef<HTMLElement | null>(null);
-  const retryAxisSelection = useRef<AxisSelection | null>(null);
+  const [dirtyPanels, setDirtyPanels] = useState<Record<string, boolean>>({});
+  const [activePickers, setActivePickers] = useState<Record<string, boolean>>({});
 
-  function reportOperationError(title: string, cause: unknown, fallback: string) {
-    setOperationError({
-      error: cause instanceof Error ? cause : new Error(fallback, { cause }),
-      title,
-      message: cause instanceof PanelSetupApiError ? cause.message : fallback,
-    });
-  }
-
-  useEffect(() => {
-    if (!operationError && !savePrompt && !saving && !restoringActivity && returnFocus.current?.isConnected) {
-      returnFocus.current.focus();
-      returnFocus.current = null;
-    }
-  }, [operationError, savePrompt, saving, restoringActivity]);
-
-  useEffect(() => {
-    const handleWindowBlur = () => {
-      setFilePickerState((current) =>
-        current === "opening" ? "open" : current,
-      );
-    };
-    const handleWindowFocus = () => {
-      setFilePickerState((current) =>
-        current === "closed" ? current : "closed",
-      );
-    };
-
-    window.addEventListener("blur", handleWindowBlur);
-    window.addEventListener("focus", handleWindowFocus);
-    return () => {
-      window.removeEventListener("blur", handleWindowBlur);
-      window.removeEventListener("focus", handleWindowFocus);
-    };
+  const onDirtyChange = useCallback((id: string, dirty: boolean) => {
+    setDirtyPanels((current) => current[id] === dirty ? current : { ...current, [id]: dirty });
+  }, []);
+  const onPickerActiveChange = useCallback((id: string, active: boolean) => {
+    setActivePickers((current) => current[id] === active ? current : { ...current, [id]: active });
   }, []);
 
   useEffect(() => {
-    const dataArea = dataAreaRef.current;
-    if (!dataArea) {
-      return;
+    if (!aboutOpen && aboutFocus.current?.isConnected) {
+      aboutFocus.current.focus();
+      aboutFocus.current = null;
     }
-
-    const updateDefaultSetup = () => {
-      const bounds = dataArea.getBoundingClientRect();
-      if (bounds.width > 0 && bounds.height > 0) {
-        const area = { widthPx: bounds.width, heightPx: bounds.height };
-        if (!initializedPanel.current) {
-          initializedPanel.current = true;
-          setPanelSetup((current) => ({
-            ...current,
-            ...createDefaultPanelSetup(area),
-            title: current.title,
-            source: current.source,
-          }));
-        } else {
-          setPanelSetup((current) => clampPanelPosition(current, area));
-        }
-      }
-    };
-
-    updateDefaultSetup();
-    if (typeof ResizeObserver !== "undefined") {
-      const observer = new ResizeObserver(updateDefaultSetup);
-      observer.observe(dataArea);
-      return () => observer.disconnect();
-    }
-  }, []);
+  }, [aboutOpen]);
 
   useEffect(() => {
     let cancelled = false;
-    async function restore() {
-      try {
-        const saved = await getPanelSetup();
-        if (cancelled) return;
-        setSetupLoaded(true);
-        if (!saved) {
-          setLastConfirmed(setupRef.current);
-          return;
-        }
-        initializedPanel.current = true;
-        setupRef.current = saved;
-        setPanelSetup(saved);
-        setLastConfirmed(saved);
-        if (!saved.source.fileName) return;
-        const unavailable = {
-          status: "unavailable" as const, fileName: saved.source.fileName, handleId: saved.source.handleId,
-        };
-        setPanelSource(unavailable);
-        successfulSource.current = unavailable;
-        if (!saved.source.handleId || !supportsPersistentActivityFileHandles()) return;
-        try {
-          const handle = await getActivityFileHandle(saved.source.handleId);
-          if (cancelled || !handle || !canCheckActivityReadPermission(handle)) return;
-          if (canRequestActivityReadPermission(handle)) setReloadHandle(handle);
-          if (await handle.queryPermission({ mode: "read" }) !== "granted" || cancelled) return;
-          await restoreSavedActivity(handle, unavailable, () => cancelled);
-        } catch (cause) {
-          if (cancelled) return;
-          if (!(cause instanceof DOMException &&
-              (cause.name === "NotFoundError" || cause.name === "NotAllowedError"))) {
-            reportOperationError("Saved activity unavailable", cause,
-              "The saved activity or browser-local reference could not be read. Select the file again.");
-          }
-        }
-      } catch (cause) {
-        if (!cancelled) {
-          setLastConfirmed(setupRef.current);
-          reportOperationError("Panel setup could not be loaded", cause, "The saved setup could not be loaded. Please reload to retry.");
-        }
-      } finally {
-        if (!cancelled) setSetupLoading(false);
+    void loadWorkspace().then((result) => {
+      if (!cancelled) setLoaded(result);
+    }, (cause: unknown) => {
+      if (!cancelled) {
+        setLoadError(cause instanceof Error ? cause : new Error("Workspace load failed.", { cause }));
+        setLoadErrorVisible(true);
       }
-    }
-    void restore();
+    });
     return () => { cancelled = true; };
-  }, []);
+  }, [loadAttempt]);
 
-  async function restoreSavedActivity(
-    handle: FileSystemFileHandle,
-    source: Extract<PanelSourceState, { status: "unavailable" }>,
-    cancelled: () => boolean,
-  ) {
-    const file = await handle.getFile();
-    const activity = await parseFitActivity(source.fileName, await file.arrayBuffer());
-    if (cancelled()) return;
-    const id = ++requestId.current;
-    dispatch({ type: "start", requestId: id });
-    dispatch({ type: "success", requestId: id, activity });
-    const available = { ...source, status: "available" as const };
-    successfulSource.current = available;
-    setPanelSource(available);
-    setReloadHandle(null);
-  }
-
-  async function handleReloadActivity() {
-    if (restoringActivity) return;
-    const handle = reloadHandle;
-    const source = panelSource;
-    if (!handle || source.status !== "unavailable") {
-      reportOperationError("Activity cannot be restored", new Error("No local source reference"),
-        "The browser-local file reference is unavailable. Select the activity file again.");
-      return;
-    }
-    returnFocus.current = dataAreaRef.current?.querySelector<HTMLButtonElement>('button[aria-label="Options"]') ?? null;
-    setRestoringActivity(true);
-    try {
-      if (await handle.requestPermission({ mode: "read" }) !== "granted") {
-        throw new Error("Read access was not granted.");
-      }
-      await restoreSavedActivity(handle, source, () => false);
-    } catch (cause) {
-      reportOperationError("Activity could not be restored", cause,
-        "Read access was not granted or the saved file could not be read. Allow access and retry, or select the file again.");
-    } finally {
-      setRestoringActivity(false);
-    }
-  }
-
-  const currentSetup = titleEditing ? { ...panelSetup, title: normalizePanelTitle(titleDraft) } : panelSetup;
-  const dirty = !setupLoading && isPanelSetupDirty(currentSetup, lastConfirmed);
+  const dirty = loaded !== null && Object.values(loaded.workspace.panels).some((panel) =>
+    dirtyPanels[panel.id] ?? isPanelSetupDirty(panel.current, panel.baseline));
   useEffect(() => {
     if (!dirty) return;
     const beforeUnload = (event: BeforeUnloadEvent) => {
@@ -287,428 +119,53 @@ export function ActivityScreen() {
     return () => window.removeEventListener("beforeunload", beforeUnload);
   }, [dirty]);
 
-  function handleFileSelected(file: File | FileSystemFileHandle, handle?: FileSystemFileHandle) {
-    const currentRequestId = requestId.current + 1;
-    requestId.current = currentRequestId;
-    const previousSource = successfulSource.current;
-    const previousPending = pendingHandle.current;
-    pendingHandle.current = null;
-    setAxisRefreshError(null);
-    setPanelSource({
-      status: "available",
-      handleId: null,
-      fileName: file.name,
-    });
-    setPanelSetup((current) => ({
-      ...current,
-      source: { handleId: null, fileName: file.name },
-    }));
-    dispatch({ type: "start", requestId: currentRequestId });
-
-    void importFile(file, currentRequestId, previousSource, handle, previousPending);
-  }
-
-  function handleOpenFilePicker() {
-    const fileInput = fileInputRef.current;
-    if (!fileInput) {
-      throw new Error("The activity file picker is not available.");
-    }
-
-    setFilePickerState("opening");
-    if (supportsPersistentActivityFileHandles() && window.showOpenFilePicker) {
-      void pickPersistentFile();
-    } else {
-      fileInput.click();
-    }
-  }
-
-  async function pickPersistentFile() {
-    try {
-      const picker = window.showOpenFilePicker;
-      if (!picker) throw new Error("The persistent activity file picker is unavailable.");
-      const [handle] = await picker.call(window);
-      setFilePickerState("closed");
-      if (!handle) throw new Error("No activity file handle was returned by the picker.");
-      handleFileSelected(handle, handle);
-    } catch (cause) {
-      if (!(cause instanceof DOMException && cause.name === "AbortError")) {
-        reportOperationError("Activity file could not be opened", cause, "The activity file could not be opened. Please select it again.");
-      }
-    } finally {
-      setFilePickerState("closed");
-    }
-  }
-
-  function handleFilePickerClosed() {
-    setFilePickerState("closed");
-  }
-
-  async function importFile(
-    file: File | FileSystemFileHandle,
-    currentRequestId: number,
-    previousSource: PanelSourceState,
-    handle?: FileSystemFileHandle,
-    previousPending: PendingActivityHandle | null = null,
-  ) {
-    let data: ArrayBuffer;
-    try {
-      const selected = "getFile" in file ? await file.getFile() : file;
-      data = await selected.arrayBuffer();
-    } catch (error) {
-      if (requestId.current === currentRequestId) {
-        pendingHandle.current = previousPending;
-        setPanelSource(previousSource);
-        setPanelSetup((current) => ({
-          ...current,
-          source:
-            previousSource.status === "none"
-              ? { handleId: null, fileName: null }
-              : {
-                  handleId: previousSource.handleId,
-                  fileName: previousSource.fileName,
-                },
-        }));
-      }
-      dispatch({
-        type: "failure",
-        requestId: currentRequestId,
-        error: new ActivityImportError("read", { cause: error }),
-      });
-      return;
-    }
-
-    try {
-      const activity = await parseFitActivity(file.name, data);
-      if (requestId.current !== currentRequestId) return;
-      dispatch({ type: "success", requestId: currentRequestId, activity });
-      setReloadHandle(null);
-      successfulSource.current = { status: "available", fileName: file.name, handleId: null };
-      if (handle) {
-        pendingHandle.current = { id: null, handle };
-        try {
-          const id = createActivityHandleId();
-          pendingHandle.current = { id, handle };
-          const source = { status: "available" as const, fileName: file.name, handleId: id };
-          successfulSource.current = source;
-          setPanelSource(source);
-          setPanelSetup((current) => ({ ...current, source: { fileName: file.name, handleId: id } }));
-          await storeActivityFileHandle(id, handle);
-          if (pendingHandle.current?.id === id) pendingHandle.current = null;
-        } catch (cause) {
-          if (requestId.current === currentRequestId) {
-            reportOperationError("Activity reference could not be stored", cause,
-              "The activity remains available but its browser-local reference could not be stored. Choose Save to retry.");
-          }
-        }
-      }
-    } catch (error) {
-      if (requestId.current === currentRequestId) {
-        pendingHandle.current = previousPending;
-        setPanelSource(previousSource);
-        setPanelSetup((current) => ({
-          ...current,
-          source:
-            previousSource.status === "none"
-              ? { handleId: null, fileName: null }
-              : {
-                  handleId: previousSource.handleId,
-                  fileName: previousSource.fileName,
-                },
-        }));
-      }
-      dispatch({
-        type: "failure",
-        requestId: currentRequestId,
-        error: toImportError(error),
-      });
-    }
-  }
-
-  const activity = state.status === "empty" ? null : state.activity;
-  const axisSelection: AxisSelection = {
-    horizontalDataField: panelSetup.horizontalDataField,
-    verticalDataField: panelSetup.verticalDataField,
-  };
-  const currentProjection = chartProjection &&
-    chartProjection.activity === activity &&
-    sameAxisSelection(chartProjection.selection, axisSelection)
-    ? chartProjection
-    : null;
-
-  useEffect(() => {
-    if (!activity || axisSelection.horizontalDataField === null || axisSelection.verticalDataField === null) {
-      setChartProjection(null);
-      setAxisWarnings([]);
-      return;
-    }
-
-    if (chartProjection?.activity === activity &&
-      sameAxisSelection(chartProjection.selection, axisSelection)) return;
-
-    retryAxisSelection.current = axisSelection;
-    try {
-      const records = activity.records ?? [];
-      const points = buildChartPoints(records, axisSelection);
-      const unavailableFields = getUnavailableAxisFields(records, axisSelection);
-      setChartProjection({ activity, selection: axisSelection, points });
-      setAxisWarnings(unavailableFields.map((field): AxisWarning => ({ field, context: "source" })));
-      setAxisRefreshError(null);
-    } catch (cause) {
-      setAxisRefreshError(
-        cause instanceof Error ? cause : new Error("The chart could not be refreshed.", { cause }),
-      );
-    }
-  }, [
-    activity,
-    axisSelection.horizontalDataField,
-    axisSelection.verticalDataField,
-    chartProjection,
-  ]);
-  const errorDialogVisible =
-    state.status === "error" &&
-    state.requestId !== dismissedErrorRequestId;
-  const selectedFileName =
-    panelSource.status === "none" ? null : panelSource.fileName;
-  const axisRefreshErrorMessage = axisRefreshError
-    ? `Chart refresh failed: ${axisRefreshError.message}. The previously applied axes and chart are unchanged.`
-    : null;
-
-  function describeAxisWarning(warning: AxisWarning): string {
-    const label = axisFieldName(warning.field);
-    return `No usable data for ${label} in the selected activity. Choose another field to display a chart.`;
-  }
-
-  async function handleAxisSelectionSave(selection: AxisSelection): Promise<boolean> {
-    if (axisRefreshing) return false;
-    if (selection.horizontalDataField === null || selection.verticalDataField === null) {
-      setAxisRefreshError(new Error("Choose both horizontal and vertical fields before applying the chart."));
-      return false;
-    }
-    if (!activity) {
-      setAxisRefreshError(new Error("Select and load an activity before choosing chart axes."));
-      return false;
-    }
-
-    const generatedTitle = normalizePanelTitle(
-      `${axisFieldName(selection.verticalDataField)} / ${axisFieldName(selection.horizontalDataField)}`,
-    );
-    retryAxisSelection.current = selection;
-    setAxisRefreshError(null);
-    setAxisRefreshing(true);
-    try {
-      await new Promise<void>((resolve) => window.setTimeout(resolve, 0));
-      const records = activity.records ?? [];
-      const points = buildChartPoints(records, selection);
-      const unavailableFields = getUnavailableAxisFields(records, selection);
-      setChartProjection({ activity, selection, points });
-      setPanelSetup((current) => ({
-        ...current,
-        title: generatedTitle,
-        horizontalDataField: selection.horizontalDataField,
-        verticalDataField: selection.verticalDataField,
-      }));
-      if (titleEditing) setTitleDraft(generatedTitle);
-      setAxisWarnings(unavailableFields.map((field): AxisWarning => ({ field, context: "source" })));
-      return true;
-    } catch (cause) {
-      setAxisRefreshError(
-        cause instanceof Error ? cause : new Error("The chart could not be refreshed.", { cause }),
-      );
-      return false;
-    } finally {
-      setAxisRefreshing(false);
-    }
-  }
-
-  function handleRetryAxisRefresh() {
-    const selection = retryAxisSelection.current;
-    if (selection) void handleAxisSelectionSave(selection);
-  }
-
-  function handleEditTitle() {
-    setTitleDraft(panelSetup.title);
-    setTitleEditing(true);
-  }
-  function handleTitleFinishEditing() {
-    const normalizedTitle = normalizePanelTitle(titleDraft);
-    setPanelSetup((current) => ({
-      ...current,
-      title: normalizedTitle,
-    }));
-    setTitleDraft(normalizedTitle);
-    setTitleEditing(false);
-  }
-
-  function handleSave() {
-    returnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    if (!setupLoaded || state.status === "loading") {
-      reportOperationError("Panel setup cannot be saved yet", new Error("Setup not ready"),
-        "Wait for setup and activity loading to finish. If setup loading failed, reload the application to retry.");
-      return;
-    }
-    const snapshot = { ...setupRef.current, title: titleEditing ? normalizePanelTitle(titleDraft) : setupRef.current.title };
-    setPanelSetup(snapshot);
-    setTitleEditing(false);
-    setSavePrompt(snapshot);
-  }
-
-  async function confirmSave() {
-    if (!savePrompt || saving) return;
-    setSaving(true);
-    try {
-      const local = pendingHandle.current;
-      let snapshot = savePrompt;
-      if (local) {
-        const id = local.id ?? createActivityHandleId();
-        pendingHandle.current = { id, handle: local.handle };
-        snapshot = { ...snapshot, source: { ...snapshot.source, handleId: id } };
-        setPanelSetup(snapshot);
-        if (snapshot.source.fileName) {
-          successfulSource.current = {
-            status: "available", fileName: snapshot.source.fileName, handleId: id,
-          };
-          setPanelSource(successfulSource.current);
-        }
-        await storeActivityFileHandle(id, local.handle);
-        pendingHandle.current = null;
-      }
-      const committed = await savePanelSetup(snapshot);
-      setLastConfirmed(committed);
-      setPanelSetup(committed);
-      if (successfulSource.current.status === "available" && committed.source.fileName) {
-        successfulSource.current = {
-          status: "available", fileName: committed.source.fileName, handleId: committed.source.handleId,
-        };
-        setPanelSource(successfulSource.current);
-      }
-      setSavePrompt(null);
-    } catch (cause) {
-      setSavePrompt(null);
-      reportOperationError("Panel setup could not be saved", cause,
-        "The setup could not be saved. Your changes remain unsaved. Please choose Save to retry.");
-    } finally {
-      setSaving(false);
-    }
-  }
-
   return (
     <main className="activity-screen">
-      <div
-        className="activity-screen__content"
-        inert={setupLoading || restoringActivity || axisRefreshing || !!savePrompt || !!operationError || aboutOpen || errorDialogVisible || filePickerState !== "closed"}
-        aria-busy={setupLoading || restoringActivity || axisRefreshing || saving || filePickerState !== "closed"}
-      >
+      <div className="activity-screen__content"
+        inert={!loaded || aboutOpen || Object.values(activePickers).some(Boolean)}
+        aria-busy={!loaded && !loadError || Object.values(activePickers).some(Boolean)}>
         <AreaDataTitle
           gridVisible={gridVisible}
           onToggleGrid={() => setGridVisible((current) => !current)}
-          onOpenAbout={() => setAboutOpen(true)}
+          onOpenAbout={() => {
+            aboutFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+            setAboutOpen(true);
+          }}
         />
-        <div
-          className={`data-area${gridVisible ? " data-area--grid" : ""}`}
-          ref={dataAreaRef}
-        >
-          <DataPanel
-            setup={panelSetup}
-            dataAreaRef={dataAreaRef}
-            onGeometryChange={(geometry) =>
-              setPanelSetup((current) => ({
-                ...current,
-                xPx: Math.round(geometry.xPx),
-                yPx: Math.round(geometry.yPx),
-                widthPx: Math.round(geometry.widthPx),
-                heightPx: Math.round(geometry.heightPx),
-              }))
-            }
-            selectedFileName={selectedFileName}
-            warnings={[
-              ...(activity?.warnings.map(describeWarning) ?? []),
-              ...axisWarnings.map(describeAxisWarning),
-              ...(panelSource.status === "unavailable" ? [
-                reloadHandle
-                  ? "The saved activity file is unavailable. Reload the activity to allow access, or select the file again."
-                  : "The saved activity file is unavailable. Select the file again.",
-              ] : []),
-            ]}
-            fileInputRef={fileInputRef}
-            onOpenFilePicker={handleOpenFilePicker}
-            onFilePickerClosed={handleFilePickerClosed}
-            title={titleEditing ? titleDraft : panelSetup.title}
-            titleEditing={titleEditing}
-            onTitleChange={setTitleDraft}
-            onTitleFinishEditing={handleTitleFinishEditing}
-            chart={
-              <>
-                {axisRefreshErrorMessage && (
-                  <div className="axis-refresh-error" role="alert">
-                    <p>{axisRefreshErrorMessage}</p>
-                    <button type="button" disabled={axisRefreshing} onClick={handleRetryAxisRefresh}>
-                      Retry chart refresh
-                    </button>
-                  </div>
-                )}
-                {panelSource.status === "unavailable" && reloadHandle && (
-                  <button className="activity-reload" type="button" disabled={restoringActivity} onClick={() => void handleReloadActivity()}>
-                    Reload activity
-                  </button>
-                )}
-                {state.status === "loading" && (
-                  <p className="activity-loading" role="status">
-                    Validating activity file...
-                  </p>
-                )}
-                {activity && axisSelection.horizontalDataField !== null &&
-                  axisSelection.verticalDataField !== null && axisWarnings.length === 0 && currentProjection && (
-                    <GenericDataChart activity={activity} selection={axisSelection} points={currentProjection.points} />
-                  )}
-              </>
-            }
-            onFileSelected={handleFileSelected}
-            onEditTitle={handleEditTitle}
-            axisSelection={axisSelection}
-            axisValuesDisabled={!activity || state.status === "loading" || axisRefreshing}
-            axisRefreshBusy={axisRefreshing}
-            axisRefreshError={axisRefreshErrorMessage}
-            onAxisSelectionSave={handleAxisSelectionSave}
-            onAxisDialogClose={() => setAxisRefreshError(null)}
-            onSave={handleSave}
-          />
+        <div className={`data-area${gridVisible ? " data-area--grid" : ""}`} ref={dataAreaRef}>
+          {loaded?.workspace.stacking.map((id) => (
+            <PanelController
+              key={id}
+              panel={loaded.workspace.panels[id]}
+              dataAreaRef={dataAreaRef}
+              onDirtyChange={onDirtyChange}
+              onPickerActiveChange={onPickerActiveChange}
+              mutationsBlocked={loaded.unresolved.some(({ operation }) => operation.panelId === id)}
+            />
+          ))}
         </div>
       </div>
-      {setupLoading && <p className="activity-screen__setup-loading" role="status">Loading panel setup...</p>}
-      {restoringActivity && <p className="activity-screen__setup-loading" role="status">Restoring saved activity...</p>}
-      {axisRefreshing && <p className="activity-screen__setup-loading" role="status">Refreshing chart...</p>}
-      {savePrompt && <SaveConfirmation busy={saving} onConfirm={() => void confirmSave()} onDecline={() => setSavePrompt(null)} />}
-      {operationError && (
-        <ImportError
-          error={operationError.error}
-          title={operationError.title}
-          message={operationError.message}
-          onDismiss={() => setOperationError(null)}
-        />
+      {!loaded && !loadError && <p className="activity-screen__setup-loading" role="status">Loading panel setup...</p>}
+      {loadError && loadErrorVisible && (
+        <ImportError error={loadError} title="Panel setup could not be loaded"
+          message="The workspace or its pending operations could not be loaded. Reload to retry."
+          onDismiss={() => setLoadErrorVisible(false)} />
       )}
-      {aboutOpen && <AboutDialog onClose={() => setAboutOpen(false)} />}
-      {filePickerState !== "closed" && (
-        <div
-          className="activity-screen__file-picker-backdrop"
-          data-testid="file-picker-backdrop"
-          aria-hidden="true"
-        />
-      )}
-      {filePickerState === "opening" && (
-        <div
-          className="activity-screen__file-picker-loading"
-          role="status"
-          aria-label="Opening activity file picker"
-        >
-          <span className="activity-screen__loading-icon" aria-hidden="true" />
+      {loadError && !loadErrorVisible && (
+        <div role="alert">
+          The workspace could not be loaded.
+          <button type="button" onClick={() => { setLoadError(null); setLoadAttempt((attempt) => attempt + 1); }}>
+            Retry loading
+          </button>
         </div>
       )}
-      {state.status === "error" && errorDialogVisible && !operationError && !savePrompt && (
-        <ImportError
-          error={state.error}
-          onDismiss={() => setDismissedErrorRequestId(state.requestId)}
-        />
+      {loaded && loaded.unresolved.length > 0 && (
+        <div role="alert">
+          Some panel operations could not be confirmed. Reload to retry them before saving those panels.
+          <ul>{loaded.unresolved.map(({ operation, reason }) => <li key={operation.operationId}>{reason}</li>)}</ul>
+        </div>
       )}
+      {aboutOpen && <AboutDialog onClose={() => setAboutOpen(false)} />}
     </main>
   );
 }

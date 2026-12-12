@@ -1,5 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Security.Cryptography;
+using System.Text;
 using CyclingPerformanceAssistant.Api.Contracts;
 using CyclingPerformanceAssistant.Api.Data;
 using CyclingPerformanceAssistant.Api.Middleware;
@@ -37,20 +39,41 @@ var metadataJson = new JsonSerializerOptions(JsonSerializerDefaults.Web)
     PropertyNameCaseInsensitive = false,
     AllowDuplicateProperties = false
 };
-app.MapGet("/api/v1/panel-setup", async Task<Results<Ok<PanelSetupResponse>, NotFound>> (
+app.MapGet("/api/v1/panel-setups", async Task<Ok<PanelSetupCollectionResponse>> (
     IPanelSetupStore store, CancellationToken cancellationToken) =>
 {
-    var setup = await store.GetAsync(cancellationToken);
-    return setup is null ? TypedResults.NotFound() : TypedResults.Ok(setup);
-}).WithName("GetPanelSetup").WithSummary("Get the default owner's saved panel setup")
+    return TypedResults.Ok(await store.GetAsync(cancellationToken));
+}).WithName("GetPanelSetups").WithSummary("Get the default owner's saved panel setups")
     .ProducesProblem(503);
 
-app.MapPut("/api/v1/panel-setup", async Task<Results<Ok<PanelSetupResponse>, ValidationProblem>> (
-    HttpRequest httpRequest, IPanelSetupStore store, ILogger<Program> logger, CancellationToken cancellationToken) =>
+app.MapPut("/api/v1/panel-setups/{id}", async Task<IResult> (
+    string id, HttpRequest httpRequest, HttpResponse httpResponse,
+    IPanelSetupStore store, ILogger<Program> logger, CancellationToken cancellationToken) =>
 {
+    if (!Guid.TryParse(id, out var panelId) || panelId == Guid.Empty ||
+        httpRequest.Headers["Idempotency-Key"].Count != 1 ||
+        !Guid.TryParse(httpRequest.Headers["Idempotency-Key"][0], out var operationId) || operationId == Guid.Empty)
+        throw new BadHttpRequestException("A valid panel ID and idempotency key are required.");
+    var match = httpRequest.Headers.IfMatch;
+    var noneMatch = httpRequest.Headers.IfNoneMatch;
+    Guid? expectedRevision = null;
+    string condition;
+    if (noneMatch.Count == 1 && noneMatch[0] == "*" && match.Count == 0)
+        condition = "If-None-Match: *";
+    else if (match.Count == 1 && noneMatch.Count == 0 && match[0] is string value &&
+             value.Length == 38 && value[0] == '"' && value[^1] == '"' &&
+             Guid.TryParse(value[1..^1], out var revision) && revision != Guid.Empty)
+    {
+        expectedRevision = revision;
+        condition = $"If-Match: {value}";
+    }
+    else
+        throw new BadHttpRequestException("A valid revision precondition is required.");
     if (!httpRequest.HasJsonContentType())
         throw new BadHttpRequestException("JSON metadata is required.");
-    var request = await httpRequest.ReadFromJsonAsync<UpdatePanelSetupRequest>(metadataJson, cancellationToken)
+    using var reader = new StreamReader(httpRequest.Body, Encoding.UTF8);
+    var body = await reader.ReadToEndAsync(cancellationToken);
+    var request = JsonSerializer.Deserialize<UpdatePanelSetupRequest>(body, metadataJson)
         ?? throw new BadHttpRequestException("Panel setup metadata is required.");
     var errors = request.Validate();
     if (errors.Count > 0)
@@ -58,8 +81,13 @@ app.MapPut("/api/v1/panel-setup", async Task<Results<Ok<PanelSetupResponse>, Val
         logger.LogWarning("Invalid panel setup metadata was rejected.");
         return TypedResults.ValidationProblem(errors);
     }
-    return TypedResults.Ok(await store.SaveAsync(request, cancellationToken));
-}).WithName("SavePanelSetup").WithSummary("Create or replace committed panel setup metadata")
+    var identity = JsonSerializer.Serialize(new[] { "PUT", panelId.ToString(), condition, body });
+    var fingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity)));
+    var result = await store.SaveAsync(panelId, operationId, expectedRevision, fingerprint, request, cancellationToken);
+    if (result.Revision is Guid resultRevision)
+        httpResponse.Headers.Append("Panel-Revision", resultRevision.ToString());
+    return TypedResults.StatusCode(result.StatusCode);
+}).WithName("SavePanelSetup").WithSummary("Create or replace identified panel setup metadata")
     .Accepts<UpdatePanelSetupRequest>("application/json").ProducesProblem(400).ProducesProblem(503);
 
 app.MapGet("/health/live", (CancellationToken cancellationToken) => TypedResults.Ok())
