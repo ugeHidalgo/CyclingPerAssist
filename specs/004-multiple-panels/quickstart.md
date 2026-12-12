@@ -40,6 +40,9 @@ string to use an isolated database. To stop the isolated project when finished, 
 3. Arrange three overlapping panels. Click a covered panel's visible part: selection changes
    but order does not. Use Bring Front, Send Back and Data Panels selection; verify target and
    relative stacking, unchanged geometry and list entries for empty or duplicate titles.
+   Create many overlapping panels, change their stacking order and open both the panel list
+   and delete confirmation. Verify each dialog and its controls appear above every panel,
+   accept pointer input and prevent interaction with the panels behind the backdrop.
 4. Cancel a deletion, then confirm an unsaved panel's deletion. Save two panels independently;
    delete one and verify the other and its source file remain. Inject a definite backend delete
    rejection and a lost response: verify no premature local removal, actionable error, retry of
@@ -59,6 +62,8 @@ string to use an isolated database. To stop the isolated project when finished, 
    contrast ≥ 4.5:1 and selected/unselected backgrounds ≥ 3:1.
 7. Inspect setup requests and responses: only allowed metadata and opaque handle IDs are
    transmitted; no activity content, derived observations, file handles or absolute paths.
+   Verify a null source and a source with a valid filename are accepted, while a source object
+   with an empty filename is rejected without changing the saved setup.
 
 ## Automated validation
 

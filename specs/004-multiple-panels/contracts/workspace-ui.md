@@ -39,8 +39,11 @@ null even when other panels remain.
 
 ## Modal and operation accessibility
 
-Present new modals above all panels, contain focus, support Escape to cancel when not busy,
-provide meaningful names and visible focus, and return focus to the invoker if it still exists.
+Present the panel-list and delete-confirmation modals above all panels regardless of panel
+count or stacking order, with their controls visible and operable by pointer and keyboard.
+The backdrop must prevent interaction with panels behind it. Contain focus, support Escape
+to cancel when not busy, provide meaningful names and visible focus, and return focus to the
+invoker if it still exists.
 When the deleted invoker no longer exists, place focus on a surviving logical workspace
 control. Keyboard users can list and select panels, invoke stacking actions, and open/cancel
 deletion. Ensure panel controls, title editing, resize and drag remain usable with overlapping

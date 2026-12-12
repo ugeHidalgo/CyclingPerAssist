@@ -83,8 +83,10 @@ body is setup metadata without `id` or `ownerId`:
 Create or update that ID only; return `200` and the complete committed panel object.
 Setting the initialization marker and writing the setup are atomic. Validation retains the
 current constraints: integer positions ≥ 0, integer dimensions ≥ 200 CSS px, title ≤ 200
-characters, supported or null axis IDs, and a null source or filename without a path plus
-optional UUID handle ID. Reject malformed IDs or metadata with `400`; do not mutate any setup.
+characters, supported or null axis IDs, and a null source or a nonempty filename without a
+path plus optional UUID handle ID. A source object with an empty filename is invalid even if
+its handle ID is null; use `source: null` for no source. Reject malformed IDs or metadata with
+`400`; do not mutate any setup. Client response validation applies the same source rule.
 
 ## `DELETE /api/v1/panel-setups/{id}`
 

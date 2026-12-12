@@ -60,7 +60,7 @@ shape; existing database columns may use different names.
 | height | Integer height of at least 200 CSS px. |
 | horizontalDataField | Supported horizontal axis identifier or null. |
 | verticalDataField | Supported vertical axis identifier or null. |
-| source | Null, or a filename without a path and an optional opaque handle UUID; a handle ID requires a filename. |
+| source | Null, or a nonempty filename without a path and an optional opaque handle UUID; a handle ID requires a filename. An empty filename is invalid even when the handle ID is null. |
 
 Preserve legacy values and null axes across migration. Metadata excludes activity bytes,
 observations, browser file handles and absolute paths.
