@@ -1,6 +1,6 @@
 # Feature Specification: Multiple Data Panels
 
-**Feature Branch**: `main` (current branch; no feature branch created)
+**Feature Branch**: `Spec-4-Multiple-panels-definitions`
 
 **Created**: 2026-12-10
 
@@ -95,12 +95,16 @@ a failed deletion of a saved panel.
    that panel disappears from the Data Area and list and its saved setup is removed.
 4. **Given** the user confirms deletion of a panel that has never been saved, **When** the
    operation completes, **Then** only that in-session panel is removed.
-5. **Given** removal of a saved setup fails, **When** the failure is reported, **Then** the
-   panel and its current state remain available, its saved setup remains unchanged, and the
-   user can retry.
+5. **Given** deletion of a saved setup is definitively rejected without committing, **When**
+   the failure is reported, **Then** the panel and its current state remain available, its
+   saved setup remains unchanged, and the user can retry.
 6. **Given** a panel is deleted, **When** other panels remain, **Then** their current and
    saved setups and their source files are unaffected, and no panel is selected if the
    deleted panel was selected.
+7. **Given** a deletion response is lost and its outcome is unknown, **When** the user is
+   notified, **Then** the panel and its current state remain available until the outcome is
+   established, and the user can retry resolving the operation without starting a conflicting
+   save or deletion on that panel.
 
 ---
 
@@ -132,6 +136,10 @@ then restore an existing single-panel setup.
    **Then** the existing discard confirmation protects those changes across all panels.
 6. **Given** all saved panels have been deleted, **When** the application is reopened,
    **Then** the workspace remains empty and the user can add a panel.
+7. **Given** a save response is lost and its outcome is unknown, **When** the user is
+   notified, **Then** the panel and its current changes remain available until the outcome is
+   established, without claiming that the saved setup is unchanged or starting a conflicting
+   save or deletion on that panel.
 
 ---
 
@@ -171,8 +179,9 @@ stacking order, open its delete confirmation and cancel it.
 - A selected panel may contain unsaved changes: the deletion confirmation warns that those
   changes will be discarded, and cancellation preserves them.
 - The last panel may be deleted; the workspace then remains usable and Add can create another.
-- A save or deletion may fail: report the failure and preserve the applicable current and
-  last successfully saved data so the action can be retried.
+- A save or deletion may be definitively rejected without committing, or its outcome may be
+  unknown after a lost response. Report the distinction, retain current state, and establish
+  unknown outcomes safely before allowing a conflicting operation on the same panel.
 - Several panels may refer to the same activity: deleting one must not delete the activity
   file or prevent the others from accessing their sources.
 
@@ -219,8 +228,11 @@ stacking order, open its delete confirmation and cancel it.
 - **FR-017**: Confirming deletion MUST remove the target from the Data Area, panel list and,
   if previously saved, persistent storage. It MUST NOT delete the source file or alter other
   panels or their saved setups.
-- **FR-018**: If deletion of a saved panel fails, the system MUST keep the panel and its
-  current changes available, retain its saved setup, report the failure and permit retry.
+- **FR-018**: If deletion of a saved panel is definitively rejected without committing, the
+  system MUST keep the panel and its current changes available, retain its saved setup, report
+  the failure and permit retry. If the outcome is unknown, the system MUST retain the panel
+  and current state, report the uncertainty and safely establish the outcome before completing
+  deletion or allowing a conflicting operation on that panel.
 - **FR-019**: Users MUST be able to delete the last panel; after deletion the empty Data Area
   MUST remain usable and allow Add. Deleting a selected panel MUST leave no panel selected,
   even when other panels remain.
@@ -228,7 +240,11 @@ stacking order, open its delete confirmation and cancel it.
   selections, chart state, warnings and unsaved state, without changes to one panel altering
   another.
 - **FR-021**: A panel's setup MUST be persisted only after its existing Save confirmation;
-  cancelling or failing Save MUST retain that panel's current changes and previous saved setup.
+  cancelling Save or a definite rejection without commit MUST retain that panel's current
+  changes and previous saved setup. If the outcome is unknown, the system MUST retain current
+  changes, report the uncertainty and safely establish the outcome before marking the snapshot
+  saved or allowing a conflicting operation on that panel. While a save or deletion is pending
+  for a panel, the system MUST prevent another save or deletion for that panel from starting.
 - **FR-022**: The system MUST restore all saved panels independently on reopening, including
   existing single-panel setups, while retaining existing source-permission and recovery rules.
   Selection and user-adjusted stacking order MUST NOT be restored across sessions. If the
@@ -263,8 +279,10 @@ stacking order, open its delete confirmation and cancel it.
 - **SC-002**: In all tested configurations of three overlapping panels, selection, Bring
   Front, Send Back and list selection produce the requested target and stacking order without
   changing panel positions.
-- **SC-003**: In all tested deletion cancellations and failures, the target panel and any saved
-  setup remain unchanged; successful confirmed deletion removes only the target.
+- **SC-003**: In all tested deletion cancellations and definite rejections without commit, the
+  target panel and saved setup remain unchanged. For unknown save or deletion outcomes,
+  current state remains available until the outcome is established; successful confirmed
+  deletion removes only the target.
 - **SC-004**: In all tested restart scenarios, each confirmed saved panel and existing
   single-panel setup retain their own saved settings.
 - **SC-005**: In all tested keyboard scenarios, users can open and dismiss both modals,
