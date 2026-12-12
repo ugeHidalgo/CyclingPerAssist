@@ -4,6 +4,7 @@ public sealed class PanelSetup
 {
     public Guid Id { get; set; }
     public required string OwnerId { get; set; }
+    public Guid Revision { get; set; }
     public required string Title { get; set; }
     public int XPx { get; set; }
     public int YPx { get; set; }

@@ -57,7 +57,7 @@ beforeEach(() => {
       ? Response.json({
           ...JSON.parse(String(init.body)), id: "eb31099b-1c01-4739-8414-371166d52a48", ownerId: "default",
         })
-      : new Response(null, { status: 404 })));
+      : Response.json({ initialized: false, panels: [] })));
 });
 
 afterEach(() => {
@@ -84,8 +84,9 @@ describe("activity screen accessibility", () => {
       warnings: [],
     });
     render(<ActivityScreen />);
+    await screen.findByRole("button", { name: "Options" });
     await waitFor(() => expect(screen.queryByText("Loading panel setup...")).not.toBeInTheDocument());
-    await user.upload(screen.getByLabelText("Activity file"), new File(["FIT"], "keyboard.fit"));
+    await user.upload((await screen.findByLabelText("Activity file")), new File(["FIT"], "keyboard.fit"));
     await screen.findByText("keyboard.fit", { exact: true });
 
     const options = screen.getByRole("button", { name: "Options" });
@@ -238,6 +239,7 @@ describe("activity screen accessibility", () => {
   it("operates the workspace menus by keyboard and toggles the Data Area grid", async () => {
     const user = userEvent.setup();
     render(<ActivityScreen />);
+    await screen.findByRole("button", { name: "Options" });
     const menu = screen.getByRole("menubar", { name: "Area Data Title" });
     const triggers = screen.getAllByRole("menuitem", { expanded: false });
     expect(triggers.map((item) => item.textContent)).toEqual(["Cycling Performance", "View"]);
@@ -277,6 +279,7 @@ describe("activity screen accessibility", () => {
   it("shows options in the required order and operates them from the keyboard", async () => {
     const user = userEvent.setup();
     render(<ActivityScreen />);
+    await screen.findByRole("button", { name: "Options" });
 
     const options = screen.getByRole("button", { name: "Options" });
     options.focus();
@@ -298,6 +301,7 @@ describe("activity screen accessibility", () => {
   it("supports menu arrow, Home, End, Escape, and Space keyboard operation", async () => {
     const user = userEvent.setup();
     render(<ActivityScreen />);
+    await screen.findByRole("button", { name: "Options" });
 
     const options = screen.getByRole("button", { name: "Options" });
     options.focus();
@@ -319,6 +323,7 @@ describe("activity screen accessibility", () => {
   it("highlights only the focused menu option without an outside outline", async () => {
     const user = userEvent.setup();
     render(<ActivityScreen />);
+    await screen.findByRole("button", { name: "Options" });
 
     screen.getByRole("button", { name: "Options" }).focus();
     await user.keyboard("{Enter}");
@@ -337,6 +342,7 @@ describe("activity screen accessibility", () => {
   it("opens and confirms the Save dialog with the keyboard", async () => {
     const user = userEvent.setup();
     render(<ActivityScreen />);
+    await screen.findByRole("button", { name: "Options" });
 
     const options = screen.getByRole("button", { name: "Options" });
     options.focus();
@@ -356,6 +362,7 @@ describe("activity screen accessibility", () => {
   it("supports keyboard focus with a visible, high-contrast focus indicator", async () => {
     const user = userEvent.setup();
     render(<ActivityScreen />);
+    await screen.findByRole("button", { name: "Options" });
 
     await user.tab();
 
@@ -383,8 +390,9 @@ describe("activity screen accessibility", () => {
     vi.mocked(parseFitActivity).mockReturnValue(pendingImport);
 
     render(<ActivityScreen />);
+    await screen.findByRole("button", { name: "Options" });
 
-    const fileInput = screen.getByLabelText("Activity file");
+    const fileInput = (await screen.findByLabelText("Activity file"));
     expect(fileInput).toHaveAttribute("type", "file");
     await user.upload(fileInput, file);
 

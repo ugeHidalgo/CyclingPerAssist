@@ -1,6 +1,10 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using CyclingPerformanceAssistant.Api.Data;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Npgsql;
 
 namespace CyclingPerformanceAssistant.Api.Tests;
@@ -14,7 +18,7 @@ public sealed class PanelSetupPostgresTests(PanelSetupPostgresFixture postgres)
             """
             SELECT quote_ident(table_schema) || '.' || quote_ident(table_name)
             FROM information_schema.columns
-            WHERE table_schema = 'public' AND column_name = 'owner_id'
+            WHERE table_schema = 'public' AND table_name = 'panel_setups' AND column_name = 'owner_id'
             """, connection);
         await using var reader = await command.ExecuteReaderAsync();
         Assert.True(await reader.ReadAsync(), "The migration must create the panel setup table.");
@@ -44,7 +48,7 @@ public sealed class PanelSetupPostgresTests(PanelSetupPostgresFixture postgres)
             "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public'", connection);
         Assert.Equal(0L, await tables.ExecuteScalarAsync());
         using var client = host.CreateClient();
-        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(PanelSetupApiTests.Endpoint)).StatusCode);
+        Assert.False((await PanelSetupApiTests.ReadCollectionAsync(client)).GetProperty("initialized").GetBoolean());
         await using var version = new NpgsqlCommand("SHOW server_version_num", connection);
         Assert.InRange(int.Parse((string)(await version.ExecuteScalarAsync())!), 160000, 169999);
         await using var history = new NpgsqlCommand("SELECT count(*) FROM \"__EFMigrationsHistory\"", connection);
@@ -59,8 +63,8 @@ public sealed class PanelSetupPostgresTests(PanelSetupPostgresFixture postgres)
     {
         await using var host = await postgres.CreateHostAsync();
         using var client = host.CreateClient();
-        var first = await PanelSetupApiTests.ReadCommittedAsync(
-            await client.PutAsJsonAsync(PanelSetupApiTests.Endpoint, PanelSetupApiTests.ValidWrite()));
+        var id = Guid.NewGuid();
+        var first = await PanelSetupApiTests.SaveAndReadAsync(client, id, PanelSetupApiTests.ValidWrite());
         await using var connection = new NpgsqlConnection(host.ConnectionString);
         await connection.OpenAsync();
         var table = await SetupTableAsync(connection);
@@ -76,8 +80,7 @@ public sealed class PanelSetupPostgresTests(PanelSetupPostgresFixture postgres)
         write["source"] = null;
         write["horizontalDataField"] = "timestamp";
         write["verticalDataField"] = "power";
-        var updated = await PanelSetupApiTests.ReadCommittedAsync(
-            await client.PutAsJsonAsync(PanelSetupApiTests.Endpoint, write));
+        var updated = await PanelSetupApiTests.SaveAndReadAsync(client, id, write, first.GetProperty("revision").GetGuid());
         var updatedRow = await ReadRowAsync(connection, table);
         Assert.Equal(firstRow.GetProperty("id").GetString(), updatedRow.GetProperty("id").GetString());
         Assert.Equal("Updated in PostgreSQL", updatedRow.GetProperty("title").GetString());
@@ -89,8 +92,7 @@ public sealed class PanelSetupPostgresTests(PanelSetupPostgresFixture postgres)
         await using var restartedHost = new PanelSetupTestHost(host.ConnectionString,
             new NpgsqlConnectionStringBuilder(host.ConnectionString).Database!, host.ConnectionString);
         using var restartedClient = restartedHost.CreateClient();
-        var restored = await PanelSetupApiTests.ReadCommittedAsync(
-            await restartedClient.GetAsync(PanelSetupApiTests.Endpoint));
+        var restored = await PanelSetupApiTests.ReadCommittedAsync(restartedClient, id);
         Assert.Equal(updated.ToString(), restored.ToString());
         Assert.Equal("timestamp", restored.GetProperty("horizontalDataField").GetString());
         Assert.Equal("power", restored.GetProperty("verticalDataField").GetString());
@@ -104,8 +106,8 @@ public sealed class PanelSetupPostgresTests(PanelSetupPostgresFixture postgres)
         var write = PanelSetupApiTests.ValidWrite();
         write["horizontalDataField"] = null;
         write["verticalDataField"] = null;
-        var saved = await PanelSetupApiTests.ReadCommittedAsync(
-            await client.PutAsJsonAsync(PanelSetupApiTests.Endpoint, write));
+        var id = Guid.NewGuid();
+        var saved = await PanelSetupApiTests.SaveAndReadAsync(client, id, write);
         await using var connection = new NpgsqlConnection(host.ConnectionString);
         await connection.OpenAsync();
         var row = await ReadRowAsync(connection, await SetupTableAsync(connection));
@@ -114,8 +116,7 @@ public sealed class PanelSetupPostgresTests(PanelSetupPostgresFixture postgres)
         await using var restartedHost = new PanelSetupTestHost(host.ConnectionString,
             new NpgsqlConnectionStringBuilder(host.ConnectionString).Database!, host.ConnectionString);
         using var restartedClient = restartedHost.CreateClient();
-        var restored = await PanelSetupApiTests.ReadCommittedAsync(
-            await restartedClient.GetAsync(PanelSetupApiTests.Endpoint));
+        var restored = await PanelSetupApiTests.ReadCommittedAsync(restartedClient, id);
         Assert.Equal(saved.ToString(), restored.ToString());
         Assert.Equal(JsonValueKind.Null, restored.GetProperty("horizontalDataField").ValueKind);
         Assert.Equal(JsonValueKind.Null, restored.GetProperty("verticalDataField").ValueKind);
@@ -126,8 +127,10 @@ public sealed class PanelSetupPostgresTests(PanelSetupPostgresFixture postgres)
     {
         await using var host = await postgres.CreateHostAsync();
         using var client = host.CreateClient();
-        var saved = await PanelSetupApiTests.ReadCommittedAsync(
-            await client.PutAsJsonAsync(PanelSetupApiTests.Endpoint, PanelSetupApiTests.ValidWrite()));
+        var id = Guid.NewGuid();
+        var saved = await PanelSetupApiTests.SaveAndReadAsync(client, id, PanelSetupApiTests.ValidWrite());
+        var revision = saved.GetProperty("revision").GetGuid();
+        var operation = Guid.NewGuid();
         var update = PanelSetupApiTests.ValidWrite("Retry axes");
         update["horizontalDataField"] = "timestamp";
         update["verticalDataField"] = "power";
@@ -135,13 +138,13 @@ public sealed class PanelSetupPostgresTests(PanelSetupPostgresFixture postgres)
         try
         {
             await PanelSetupApiTests.AssertProblemAsync(
-                await client.PutAsJsonAsync(PanelSetupApiTests.Endpoint, update), HttpStatusCode.ServiceUnavailable);
+                await PanelSetupApiTests.SaveCollectionAsync(client, id, operation, update, revision), HttpStatusCode.ServiceUnavailable);
         }
         finally
         {
             await host.SetDatabaseAvailableAsync(true);
         }
-        var retained = await PanelSetupApiTests.ReadCommittedAsync(await client.GetAsync(PanelSetupApiTests.Endpoint));
+        var retained = await PanelSetupApiTests.ReadCommittedAsync(client, id);
         Assert.Equal(saved.ToString(), retained.ToString());
         await using var connection = new NpgsqlConnection(host.ConnectionString);
         await connection.OpenAsync();
@@ -149,7 +152,9 @@ public sealed class PanelSetupPostgresTests(PanelSetupPostgresFixture postgres)
         var row = await ReadRowAsync(connection, table);
         Assert.Equal("distance", row.GetProperty("horizontal_data_field").GetString());
         Assert.Equal("enhanced_speed", row.GetProperty("vertical_data_field").GetString());
-        var retried = await PanelSetupApiTests.ReadCommittedAsync(await client.PutAsJsonAsync(PanelSetupApiTests.Endpoint, update));
+        await PanelSetupApiTests.ReadRevisionAsync(
+            await PanelSetupApiTests.SaveCollectionAsync(client, id, operation, update, revision));
+        var retried = await PanelSetupApiTests.ReadCommittedAsync(client, id);
         Assert.Equal(saved.GetProperty("id").GetString(), retried.GetProperty("id").GetString());
         row = await ReadRowAsync(connection, table);
         Assert.Equal("timestamp", row.GetProperty("horizontal_data_field").GetString());
@@ -179,8 +184,7 @@ public sealed class PanelSetupPostgresTests(PanelSetupPostgresFixture postgres)
     {
         await using var host = await postgres.CreateHostAsync();
         using var client = host.CreateClient();
-        await PanelSetupApiTests.ReadCommittedAsync(
-            await client.PutAsJsonAsync(PanelSetupApiTests.Endpoint, PanelSetupApiTests.ValidWrite()));
+        await PanelSetupApiTests.SaveAndReadAsync(client, Guid.NewGuid(), PanelSetupApiTests.ValidWrite());
         await using var connection = new NpgsqlConnection(host.ConnectionString);
         await connection.OpenAsync();
         var table = await SetupTableAsync(connection);
@@ -192,31 +196,31 @@ public sealed class PanelSetupPostgresTests(PanelSetupPostgresFixture postgres)
     }
 
     [Fact]
-    public async Task DatabaseEnforcesUniqueOwnerAndPrimaryKey()
+    public async Task DatabaseAllowsMultipleRowsPerOwnerAndEnforcesPrimaryKey()
     {
         await using var host = await postgres.CreateHostAsync();
         using var client = host.CreateClient();
-        await PanelSetupApiTests.ReadCommittedAsync(
-            await client.PutAsJsonAsync(PanelSetupApiTests.Endpoint, PanelSetupApiTests.ValidWrite()));
+        await PanelSetupApiTests.SaveAndReadAsync(client, Guid.NewGuid(), PanelSetupApiTests.ValidWrite());
         await using var connection = new NpgsqlConnection(host.ConnectionString);
         await connection.OpenAsync();
         var table = await SetupTableAsync(connection);
         await using var command = new NpgsqlCommand(
-            $"INSERT INTO {table} (id, owner_id, title, x_px, y_px, width_px, height_px) VALUES (@id, 'default', '', 0, 0, 200, 200)",
+            $"INSERT INTO {table} (id, owner_id, revision, title, x_px, y_px, width_px, height_px) VALUES (@id, 'default', @revision, '', 0, 0, 200, 200)",
             connection);
         command.Parameters.AddWithValue("id", Guid.NewGuid());
-        var ownerError = await Assert.ThrowsAsync<PostgresException>(() => command.ExecuteNonQueryAsync());
-        Assert.Equal(PostgresErrorCodes.UniqueViolation, ownerError.SqlState);
+        command.Parameters.AddWithValue("revision", Guid.NewGuid());
+        Assert.Equal(1, await command.ExecuteNonQueryAsync());
         command.CommandText = $"INSERT INTO {table} SELECT * FROM {table}";
         var idError = await Assert.ThrowsAsync<PostgresException>(() => command.ExecuteNonQueryAsync());
         Assert.Equal(PostgresErrorCodes.UniqueViolation, idError.SqlState);
         command.CommandText = $"SELECT conname FROM pg_constraint WHERE contype = 'p' AND conrelid = '{table}'::regclass";
         Assert.Equal(await command.ExecuteScalarAsync(), idError.ConstraintName);
-        await ReadRowAsync(connection, table);
+        command.CommandText = $"SELECT count(*) FROM {table}";
+        Assert.Equal(2L, await command.ExecuteScalarAsync());
     }
 
     [Fact]
-    public async Task ConcurrentFirstSavesCreateOneIdentityAndTheLastCommittedUpdateWins()
+    public async Task ConcurrentPanelSavesRemainIndependentAndUpdatesWaitForRowLocks()
     {
         await using var host = await postgres.CreateHostAsync();
         using var client = host.CreateClient();
@@ -229,32 +233,29 @@ public sealed class PanelSetupPostgresTests(PanelSetupPostgresFixture postgres)
             write["verticalDataField"] = verticalFields[index % verticalFields.Length];
             return write;
         }).ToArray();
-        var responses = await Task.WhenAll(writes.Select(write =>
-            client.PutAsJsonAsync(PanelSetupApiTests.Endpoint, write)));
-        var saves = await Task.WhenAll(responses.Select(PanelSetupApiTests.ReadCommittedAsync));
-        Assert.Single(saves.Select(save => save.GetProperty("id").GetString()).Distinct());
+        var ids = Enumerable.Range(0, writes.Length).Select(_ => Guid.NewGuid()).ToArray();
+        var responses = await Task.WhenAll(writes.Select((write, index) =>
+            PanelSetupApiTests.SaveCollectionAsync(client, ids[index], Guid.NewGuid(), write)));
+        var revisions = await Task.WhenAll(responses.Select(PanelSetupApiTests.ReadRevisionAsync));
+        var saves = (await PanelSetupApiTests.ReadCollectionAsync(client)).GetProperty("panels").EnumerateArray().ToArray();
+        Assert.Equal(ids.Length, saves.Length);
         for (var index = 0; index < saves.Length; index++)
         {
-            Assert.Equal(writes[index]["horizontalDataField"]!.GetValue<string>(), saves[index].GetProperty("horizontalDataField").GetString());
-            Assert.Equal(writes[index]["verticalDataField"]!.GetValue<string>(), saves[index].GetProperty("verticalDataField").GetString());
+            var saved = Assert.Single(saves, panel => panel.GetProperty("id").GetGuid() == ids[index]);
+            Assert.Equal(writes[index]["horizontalDataField"]!.GetValue<string>(), saved.GetProperty("horizontalDataField").GetString());
+            Assert.Equal(writes[index]["verticalDataField"]!.GetValue<string>(), saved.GetProperty("verticalDataField").GetString());
         }
         await using var connection = new NpgsqlConnection(host.ConnectionString);
         await connection.OpenAsync();
         var table = await SetupTableAsync(connection);
-        var row = await ReadRowAsync(connection, table);
-        Assert.Contains(row.GetProperty("title").GetString(), saves.Select(save => save.GetProperty("title").GetString()));
-        Assert.Contains(saves, save =>
-            save.GetProperty("title").GetString() == row.GetProperty("title").GetString() &&
-            save.GetProperty("horizontalDataField").GetString() == row.GetProperty("horizontal_data_field").GetString() &&
-            save.GetProperty("verticalDataField").GetString() == row.GetProperty("vertical_data_field").GetString());
-
         await using var transaction = await connection.BeginTransactionAsync();
-        await using var lockRow = new NpgsqlCommand($"SELECT id FROM {table} FOR UPDATE", connection, transaction);
+        await using var lockRow = new NpgsqlCommand($"SELECT id FROM {table} WHERE id = @id FOR UPDATE", connection, transaction);
+        lockRow.Parameters.AddWithValue("id", ids[0]);
         await lockRow.ExecuteScalarAsync();
         var lastWrite = PanelSetupApiTests.ValidWrite("Last committed");
         lastWrite["horizontalDataField"] = "timestamp";
         lastWrite["verticalDataField"] = "power";
-        var pending = client.PutAsJsonAsync(PanelSetupApiTests.Endpoint, lastWrite);
+        var pending = PanelSetupApiTests.SaveCollectionAsync(client, ids[0], Guid.NewGuid(), lastWrite, revisions[0]);
         try
         {
             await using var observer = new NpgsqlConnection(host.ConnectionString);
@@ -278,15 +279,232 @@ public sealed class PanelSetupPostgresTests(PanelSetupPostgresFixture postgres)
         {
             await transaction.CommitAsync();
         }
-        var last = await PanelSetupApiTests.ReadCommittedAsync(await pending);
-        var restored = await PanelSetupApiTests.ReadCommittedAsync(await client.GetAsync(PanelSetupApiTests.Endpoint));
+        var lastRevision = await PanelSetupApiTests.ReadRevisionAsync(await pending);
+        var restored = await PanelSetupApiTests.ReadCommittedAsync(client, ids[0]);
         Assert.Equal("Last committed", restored.GetProperty("title").GetString());
         Assert.Equal("timestamp", restored.GetProperty("horizontalDataField").GetString());
         Assert.Equal("power", restored.GetProperty("verticalDataField").GetString());
-        Assert.Equal(last.ToString(), restored.ToString());
-        var finalRow = await ReadRowAsync(connection, table);
-        Assert.Equal(last.GetProperty("id").GetString(), finalRow.GetProperty("id").GetString());
-        Assert.Equal("timestamp", finalRow.GetProperty("horizontal_data_field").GetString());
-        Assert.Equal("power", finalRow.GetProperty("vertical_data_field").GetString());
+        Assert.Equal(lastRevision, restored.GetProperty("revision").GetGuid());
+        Assert.Equal(ids.Length, (await PanelSetupApiTests.ReadCollectionAsync(client)).GetProperty("panels").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task CollectionMigrationPreservesLegacyMetadataAndAllowsMultiplePanelsForOwner()
+    {
+        await using var host = await postgres.CreateHostAsync();
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(host.ConnectionString).Options;
+        await using (var legacy = new AppDbContext(options))
+            await legacy.Database.GetService<IMigrator>().MigrateAsync("20261206090900_AddPanelSetupAxisFields");
+
+        var legacyId = Guid.NewGuid();
+        await using (var connection = new NpgsqlConnection(host.ConnectionString))
+        {
+            await connection.OpenAsync();
+            await using var seed = new NpgsqlCommand(
+                """
+                INSERT INTO panel_setups
+                  (id, owner_id, title, x_px, y_px, width_px, height_px,
+                   horizontal_data_field, vertical_data_field, source_file_name, source_handle_id)
+                VALUES (@id, 'default', 'Legacy ride', 12, 24, 640, 320,
+                        'distance', 'enhanced_speed', 'authorized-activity.fit', @handle)
+                """, connection);
+            seed.Parameters.AddWithValue("id", legacyId);
+            seed.Parameters.AddWithValue("handle", Guid.Parse(PanelSetupApiTests.HandleId));
+            await seed.ExecuteNonQueryAsync();
+        }
+
+        using var client = host.CreateClient();
+        var collection = await PanelSetupApiTests.ReadCollectionAsync(client);
+        Assert.True(collection.GetProperty("initialized").GetBoolean());
+        var legacyPanel = Assert.Single(collection.GetProperty("panels").EnumerateArray());
+        Assert.Equal(legacyId, legacyPanel.GetProperty("id").GetGuid());
+        Assert.NotEqual(Guid.Empty, legacyPanel.GetProperty("revision").GetGuid());
+        Assert.Equal("Legacy ride", legacyPanel.GetProperty("title").GetString());
+        Assert.Equal(12, legacyPanel.GetProperty("x").GetInt32());
+        Assert.Equal(24, legacyPanel.GetProperty("y").GetInt32());
+        Assert.Equal(640, legacyPanel.GetProperty("width").GetInt32());
+        Assert.Equal(320, legacyPanel.GetProperty("height").GetInt32());
+        Assert.Equal("distance", legacyPanel.GetProperty("horizontalDataField").GetString());
+        Assert.Equal("enhanced_speed", legacyPanel.GetProperty("verticalDataField").GetString());
+        Assert.Equal("authorized-activity.fit", legacyPanel.GetProperty("source").GetProperty("fileName").GetString());
+        Assert.Equal(PanelSetupApiTests.HandleId, legacyPanel.GetProperty("source").GetProperty("handleId").GetString());
+
+        await PanelSetupApiTests.ReadRevisionAsync(await PanelSetupApiTests.SaveCollectionAsync(
+            client, Guid.NewGuid(), Guid.NewGuid(), PanelSetupApiTests.ValidWrite("Second")));
+        Assert.Equal(2, (await PanelSetupApiTests.ReadCollectionAsync(client)).GetProperty("panels").GetArrayLength());
+        await using var verify = new NpgsqlConnection(host.ConnectionString);
+        await verify.OpenAsync();
+        await using var ownerIndex = new NpgsqlCommand(
+            """
+            SELECT EXISTS (
+              SELECT 1 FROM pg_index i
+              JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = i.indkey[0]
+              WHERE i.indrelid = 'panel_setups'::regclass
+                AND a.attname = 'owner_id' AND NOT i.indisunique AND i.indisvalid
+            )
+            """, verify);
+        Assert.Equal(true, await ownerIndex.ExecuteScalarAsync());
+    }
+
+    [Fact]
+    public async Task EmptyLegacyDatabaseRemainsUninitializedAfterCollectionMigration()
+    {
+        await using var host = await postgres.CreateHostAsync();
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(host.ConnectionString).Options;
+        await using (var legacy = new AppDbContext(options))
+            await legacy.Database.GetService<IMigrator>().MigrateAsync("20261206090900_AddPanelSetupAxisFields");
+        using var client = host.CreateClient();
+        var collection = await PanelSetupApiTests.ReadCollectionAsync(client);
+        Assert.False(collection.GetProperty("initialized").GetBoolean());
+        Assert.Empty(collection.GetProperty("panels").EnumerateArray());
+    }
+
+    [Fact]
+    public async Task MutationReceiptsSurviveRestartWithoutStoringSetupSnapshots()
+    {
+        await using var host = await postgres.CreateHostAsync();
+        using var client = host.CreateClient();
+        var id = Guid.NewGuid();
+        var key = Guid.NewGuid();
+        var write = PanelSetupApiTests.ValidWrite("Private setup title");
+        var revision = await PanelSetupApiTests.ReadRevisionAsync(
+            await PanelSetupApiTests.SaveCollectionAsync(client, id, key, write));
+
+        await using var connection = new NpgsqlConnection(host.ConnectionString);
+        await connection.OpenAsync();
+        var auxiliaryTables = new List<string>();
+        await using (var command = new NpgsqlCommand(
+            """
+            SELECT quote_ident(table_schema) || '.' || quote_ident(table_name)
+            FROM information_schema.tables
+            WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
+              AND table_name NOT IN ('panel_setups', '__EFMigrationsHistory')
+            """, connection))
+        await using (var reader = await command.ExecuteReaderAsync())
+            while (await reader.ReadAsync()) auxiliaryTables.Add(reader.GetString(0));
+        foreach (var table in auxiliaryTables)
+        {
+            await using var command = new NpgsqlCommand($"SELECT row_to_json(item)::text FROM {table} AS item", connection);
+            await using var reader = await command.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                var stored = reader.GetString(0);
+                Assert.DoesNotContain("Private setup title", stored, StringComparison.Ordinal);
+                Assert.DoesNotContain("authorized-activity.fit", stored, StringComparison.Ordinal);
+            }
+        }
+
+        await using var restartedHost = new PanelSetupTestHost(host.ConnectionString,
+            new NpgsqlConnectionStringBuilder(host.ConnectionString).Database!, host.ConnectionString);
+        using var restarted = restartedHost.CreateClient();
+        Assert.Equal(revision, await PanelSetupApiTests.ReadRevisionAsync(
+            await PanelSetupApiTests.SaveCollectionAsync(restarted, id, key, write)));
+        Assert.Single((await PanelSetupApiTests.ReadCollectionAsync(restarted)).GetProperty("panels").EnumerateArray());
+    }
+
+    [Fact]
+    public async Task StoredTombstoneAndSaveReceiptSurviveRestart()
+    {
+        await using var host = await postgres.CreateHostAsync();
+        using var client = host.CreateClient();
+        var id = Guid.NewGuid();
+        var saveKey = Guid.NewGuid();
+        var write = PanelSetupApiTests.ValidWrite("Private setup title");
+        var revision = await PanelSetupApiTests.ReadRevisionAsync(
+            await PanelSetupApiTests.SaveCollectionAsync(client, id, saveKey, write));
+        await using (var seedConnection = new NpgsqlConnection(host.ConnectionString))
+        {
+            await seedConnection.OpenAsync();
+            await using var transaction = await seedConnection.BeginTransactionAsync();
+            await using var delete = new NpgsqlCommand("DELETE FROM panel_setups WHERE id = @id", seedConnection, transaction);
+            delete.Parameters.AddWithValue("id", id);
+            Assert.Equal(1, await delete.ExecuteNonQueryAsync());
+            await using var marker = new NpgsqlCommand(
+                "INSERT INTO panel_tombstones (panel_id, owner_id) VALUES (@id, 'default')", seedConnection, transaction);
+            marker.Parameters.AddWithValue("id", id);
+            await marker.ExecuteNonQueryAsync();
+            await transaction.CommitAsync();
+        }
+
+        await using var restartedHost = new PanelSetupTestHost(host.ConnectionString,
+            new NpgsqlConnectionStringBuilder(host.ConnectionString).Database!, host.ConnectionString);
+        using var restarted = restartedHost.CreateClient();
+        var collection = await PanelSetupApiTests.ReadCollectionAsync(restarted);
+        Assert.True(collection.GetProperty("initialized").GetBoolean());
+        Assert.Empty(collection.GetProperty("panels").EnumerateArray());
+        Assert.Equal(revision, await PanelSetupApiTests.ReadRevisionAsync(
+            await PanelSetupApiTests.SaveCollectionAsync(restarted, id, saveKey, write)));
+        Assert.Equal(HttpStatusCode.PreconditionFailed,
+            (await PanelSetupApiTests.SaveCollectionAsync(restarted, id, Guid.NewGuid(), write)).StatusCode);
+        Assert.Empty((await PanelSetupApiTests.ReadCollectionAsync(restarted)).GetProperty("panels").EnumerateArray());
+
+        await using var connection = new NpgsqlConnection(host.ConnectionString);
+        await connection.OpenAsync();
+        await using var command = new NpgsqlCommand(
+            """
+            SELECT quote_ident(table_schema) || '.' || quote_ident(table_name)
+            FROM information_schema.tables
+            WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
+              AND table_name NOT IN ('panel_setups', '__EFMigrationsHistory')
+            """, connection);
+        var tables = new List<string>();
+        await using (var reader = await command.ExecuteReaderAsync())
+            while (await reader.ReadAsync()) tables.Add(reader.GetString(0));
+        foreach (var table in tables)
+        {
+            await using var rows = new NpgsqlCommand($"SELECT row_to_json(item)::text FROM {table} AS item", connection);
+            await using var reader = await rows.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                var stored = reader.GetString(0);
+                Assert.DoesNotContain("Private setup title", stored, StringComparison.Ordinal);
+                Assert.DoesNotContain("authorized-activity.fit", stored, StringComparison.Ordinal);
+            }
+        }
+
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task WorkspaceSchemaMigratesLegacyDataAndInitialization(bool hasLegacyRow)
+    {
+        await using var host = await postgres.CreateHostAsync();
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(host.ConnectionString).Options;
+        await using var database = new AppDbContext(options);
+        var migrator = database.Database.GetService<IMigrator>();
+        await migrator.MigrateAsync("20261206090900_AddPanelSetupAxisFields");
+        var id = Guid.NewGuid();
+        await using var connection = new NpgsqlConnection(host.ConnectionString);
+        await connection.OpenAsync();
+        if (hasLegacyRow)
+        {
+            await using var seed = new NpgsqlCommand(
+                """
+                INSERT INTO panel_setups (id, owner_id, title, x_px, y_px, width_px, height_px)
+                VALUES (@id, 'default', 'Preserved', 1, 2, 300, 200)
+                """, connection);
+            seed.Parameters.AddWithValue("id", id);
+            await seed.ExecuteNonQueryAsync();
+        }
+        await migrator.MigrateAsync();
+        await using var marker = new NpgsqlCommand("SELECT count(*) FROM workspace_initializations", connection);
+        Assert.Equal(hasLegacyRow ? 1L : 0L, await marker.ExecuteScalarAsync());
+        await using var rows = new NpgsqlCommand("SELECT id, title, revision FROM panel_setups", connection);
+        await using (var reader = await rows.ExecuteReaderAsync())
+        {
+            Assert.Equal(hasLegacyRow, await reader.ReadAsync());
+            if (hasLegacyRow)
+            {
+                Assert.Equal(id, reader.GetGuid(0));
+                Assert.Equal("Preserved", reader.GetString(1));
+                Assert.NotEqual(Guid.Empty, reader.GetGuid(2));
+                Assert.False(await reader.ReadAsync());
+            }
+        }
+        await using var tables = new NpgsqlCommand(
+            "SELECT to_regclass('mutation_receipts') IS NOT NULL AND to_regclass('panel_tombstones') IS NOT NULL",
+            connection);
+        Assert.Equal(true, await tables.ExecuteScalarAsync());
     }
 }

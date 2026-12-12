@@ -39,6 +39,22 @@ export interface SavedPanelSetup extends PanelSetup {
   readonly ownerId: "default";
 }
 
+export interface LivePanel {
+  readonly id: string;
+  readonly label: string;
+  readonly current: PanelSetup;
+  readonly persisted: boolean;
+  readonly revision: string | null;
+  readonly baseline: PanelSetup | null;
+}
+
+export function createLivePanel(
+  id: string, label: string, current: PanelSetup, baseline: PanelSetup | null, revision: string | null,
+): LivePanel {
+  if (revision !== null && baseline === null) throw new Error("A saved panel requires a baseline.");
+  return { id, label, current, baseline, revision, persisted: revision !== null };
+}
+
 export function isPanelSetupDirty(current: PanelSetup, saved: PanelSetup | null): boolean {
   return saved === null ||
     current.title !== saved.title ||

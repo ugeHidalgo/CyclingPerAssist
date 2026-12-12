@@ -72,3 +72,9 @@ public sealed record SourceReference
 public sealed record PanelSetupResponse(
     Guid Id, string OwnerId, string Title, int X, int Y, int Width, int Height,
     string? HorizontalDataField, string? VerticalDataField, SourceReference? Source);
+
+public sealed record SavedPanelSetupResponse(
+    Guid Id, string OwnerId, Guid Revision, string Title, int X, int Y, int Width, int Height,
+    string? HorizontalDataField, string? VerticalDataField, SourceReference? Source);
+
+public sealed record PanelSetupCollectionResponse(bool Initialized, IReadOnlyList<SavedPanelSetupResponse> Panels);

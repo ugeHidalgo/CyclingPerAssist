@@ -3,8 +3,14 @@ import { resolve } from "node:path";
 import { execFileSync } from "node:child_process";
 import { expect, test, type Page, type Request } from "@playwright/test";
 
-const setupPath = "/api/v1/panel-setup";
+const setupPath = "/api/v1/panel-setups";
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const revision = "3025f311-04d9-4c5d-b58b-5daa1f82a074";
+
+test.beforeEach(async ({ page }) => {
+  await page.route(`**${setupPath}`, (route) =>
+    route.fulfill({ json: { initialized: false, panels: [] } }));
+});
 
 function assertMetadata(value: unknown) {
   expect(value).not.toBeNull();
@@ -39,12 +45,14 @@ function assertPrivateRequests(requests: Request[], origin: string, bytes: Buffe
     expect(url.origin).toBe(origin);
     expect(url.search).toBe("");
     const body = request.postDataBuffer();
-    if (url.pathname === setupPath) {
-      expect(["GET", "PUT"]).toContain(request.method());
+    if (url.pathname === setupPath || url.pathname.startsWith(`${setupPath}/`)) {
       if (request.method() === "PUT") {
+        expect(url.pathname.slice(setupPath.length + 1)).toMatch(uuid);
         expect(request.headers()["content-type"]).toMatch(/^application\/json/);
         assertMetadata(request.postDataJSON());
       } else {
+        expect(request.method()).toBe("GET");
+        expect(url.pathname).toBe(setupPath);
         expect(body).toBeNull();
       }
     } else {
@@ -138,7 +146,8 @@ test("the privacy boundary rejects extra data, absolute paths, third-party reque
     return requests.slice();
   }
   const origin = new URL(page.url()).origin;
-  const awaitedAllowed = await probe(setupPath, "PUT", JSON.stringify(allowed));
+  const setupUrl = `${setupPath}/eb31099b-1c01-4739-8414-371166d52a48`;
+  const awaitedAllowed = await probe(setupUrl, "PUT", JSON.stringify(allowed));
   expect(() => assertPrivateRequests(awaitedAllowed, origin, bytes)).not.toThrow();
   for (const forbidden of [
     { ...allowed, bytes: bytes.toString("base64") },
@@ -148,7 +157,7 @@ test("the privacy boundary rejects extra data, absolute paths, third-party reque
     { ...allowed, source: { ...allowed.source, fileName: "C:\\private\\ride.fit" } },
     { ...allowed, source: { ...allowed.source, handleId: "not-an-opaque-uuid" } },
   ]) {
-    const observed = await probe(setupPath, "PUT", JSON.stringify(forbidden));
+    const observed = await probe(setupUrl, "PUT", JSON.stringify(forbidden));
     expect(() => assertPrivateRequests(observed, origin, bytes)).toThrow();
   }
   for (const url of [
@@ -214,7 +223,8 @@ test("keeps activity data out of network requests, persistent storage, and logs"
   const consoleMessages: string[] = [];
   page.on("request", (request) => requests.push(request));
   page.on("console", (message) => consoleMessages.push(message.text()));
-  await page.route(`**${setupPath}`, (route) => route.fulfill({ status: 404 }));
+  await page.route(`**${setupPath}`, (route) =>
+    route.fulfill({ json: { initialized: false, panels: [] } }));
 
   await page.goto("/");
   const filename = "private-activity-marker.fit";
@@ -256,16 +266,16 @@ test("saves only same-origin setup metadata while keeping the native file handle
   let committed: Record<string, unknown> | null = null;
   page.on("request", (request) => requests.push(request));
   page.on("console", (message) => logs.push(message.text()));
-  await page.route(`**${setupPath}`, async (route) => {
+  await page.route(`**${setupPath}**`, async (route) => {
     if (route.request().method() === "GET") {
-      await route.fulfill(committed ? { json: committed } : { status: 404 });
+      await route.fulfill({ json: { initialized: committed !== null, panels: committed ? [committed] : [] } });
     } else {
       assertMetadata(route.request().postDataJSON());
       committed = {
         ...route.request().postDataJSON(),
-        id: "eb31099b-1c01-4739-8414-371166d52a48", ownerId: "default",
+        id: new URL(route.request().url()).pathname.split("/").at(-1), ownerId: "default", revision,
       };
-      await route.fulfill({ json: committed });
+      await route.fulfill({ status: 204, headers: { "Panel-Revision": revision } });
     }
   });
   await page.goto("/");
@@ -355,12 +365,12 @@ test("keeps the saved title visible after reload when the local source is unavai
   page.on("request", (request) => {
     if (request.method() === "PUT") writes.push(request);
   });
-  await page.route(`**${setupPath}`, (route) => route.fulfill({ json: {
-    id: "eb31099b-1c01-4739-8414-371166d52a48", ownerId: "default",
+  await page.route(`**${setupPath}`, (route) => route.fulfill({ json: { initialized: true, panels: [{
+    id: "eb31099b-1c01-4739-8414-371166d52a48", ownerId: "default", revision,
     title: "Saved panel title", x: 0, y: 0, width: 500, height: 260,
     horizontalDataField: null, verticalDataField: null,
     source: { fileName: "unavailable-activity.fit", handleId: "d30a23ec-98fd-4a0a-bd9a-78b327702a70" },
-  } }));
+  }] } }));
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Saved panel title" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Activity warnings" })).toBeVisible();

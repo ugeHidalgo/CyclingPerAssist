@@ -20,7 +20,7 @@ vi.mock("../../src/components/GenericDataChart.tsx", async () => {
   };
 });
 
-beforeEach(() => vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 404 }))));
+beforeEach(() => vi.stubGlobal("fetch", vi.fn(async () => Response.json({ initialized: false, panels: [] }))));
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
@@ -42,7 +42,7 @@ async function expectFileError(file: File, message: RegExp) {
   const user = userEvent.setup();
   render(<ActivityScreen />);
 
-  await user.upload(screen.getByLabelText("Activity file"), file);
+  await user.upload((await screen.findByLabelText("Activity file")), file);
 
   const dialog = await screen.findByRole("alertdialog", {
     name: "Activity import failed",
@@ -53,7 +53,7 @@ async function expectFileError(file: File, message: RegExp) {
 
   await user.click(within(dialog).getByRole("button", { name: "Dismiss" }));
   expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
-  expect(screen.getByLabelText("Activity file")).toHaveFocus();
+  expect((await screen.findByLabelText("Activity file"))).toHaveFocus();
 }
 
 describe("activity import errors", () => {
@@ -101,7 +101,7 @@ describe("activity import errors", () => {
   it("loads an activity without speed and warns when speed is selected", async () => {
     const user = userEvent.setup();
     render(<ActivityScreen />);
-    await user.upload(screen.getByLabelText("Activity file"), await loadFixture("no-speed.fit"));
+    await user.upload((await screen.findByLabelText("Activity file")), await loadFixture("no-speed.fit"));
     await screen.findByText("no-speed.fit", { exact: true });
     await user.click(screen.getByRole("button", { name: "Options" }));
     await user.click(screen.getByRole("menuitem", { name: "Axis Values" }));
@@ -118,7 +118,7 @@ describe("activity import errors", () => {
   it("loads a real replacement without speed, warns for the old pair, and permits a compatible pair", async () => {
     const user = userEvent.setup();
     render(<ActivityScreen />);
-    await user.upload(screen.getByLabelText("Activity file"), await loadFixture("valid-activity.fit"));
+    await user.upload((await screen.findByLabelText("Activity file")), await loadFixture("valid-activity.fit"));
     await screen.findByText("valid-activity.fit", { exact: true });
     await user.click(screen.getByRole("button", { name: "Options" }));
     await user.click(screen.getByRole("menuitem", { name: "Axis Values" }));
@@ -128,7 +128,7 @@ describe("activity import errors", () => {
     await user.click(within(axes).getByRole("button", { name: "Save" }));
     await screen.findByRole("figure", { name: "Chart for valid-activity.fit" });
 
-    await user.upload(screen.getByLabelText("Activity file"), await loadFixture("no-speed.fit"));
+    await user.upload((await screen.findByLabelText("Activity file")), await loadFixture("no-speed.fit"));
     await screen.findByText("no-speed.fit", { exact: true });
     expect(await screen.findByRole("button", { name: "Activity warnings" }))
       .toHaveAccessibleDescription(/no usable data for speed/i);
@@ -160,11 +160,11 @@ describe("activity import errors", () => {
 
     render(<ActivityScreen />);
 
-    await user.upload(screen.getByLabelText("Activity file"), valid);
+    await user.upload((await screen.findByLabelText("Activity file")), valid);
     expect(await screen.findByText(valid.name, { exact: true })).toBeInTheDocument();
     expect(screen.queryByRole("figure")).not.toBeInTheDocument();
 
-    await user.upload(screen.getByLabelText("Activity file"), gpx);
+    await user.upload((await screen.findByLabelText("Activity file")), gpx);
 
     const dialog = await screen.findByRole("alertdialog", {
       name: "Activity import failed",
@@ -181,7 +181,7 @@ describe("activity import errors", () => {
     ).toHaveFocus();
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
-    expect(screen.getByLabelText("Activity file")).toHaveFocus();
+    expect((await screen.findByLabelText("Activity file"))).toHaveFocus();
     expect(screen.getByText(valid.name, { exact: true })).toBeInTheDocument();
     expect(screen.queryByRole("figure")).not.toBeInTheDocument();
   });
@@ -203,7 +203,7 @@ describe("activity import errors", () => {
       }));
       const valid = await loadFixture("valid-activity.fit");
       render(<ActivityScreen />);
-      await user.upload(screen.getByLabelText("Activity file"), valid);
+      await user.upload((await screen.findByLabelText("Activity file")), valid);
       await screen.findByText(valid.name, { exact: true });
 
       await user.click(screen.getByRole("button", { name: "Options" }));
@@ -227,7 +227,7 @@ describe("activity import errors", () => {
       if (failure === "read") Object.defineProperty(bad, "arrayBuffer", {
         value: vi.fn().mockRejectedValue(new Error("Operating system read error")),
       });
-      await user.upload(screen.getByLabelText("Activity file"), bad);
+      await user.upload((await screen.findByLabelText("Activity file")), bad);
       const error = await screen.findByRole("alertdialog", { name: "Activity import failed" });
       expect(error).toHaveTextContent(failure === "read" ? /could not be read.*try again/i : /invalid|not a valid/i);
       expect(screen.getByText(valid.name, { exact: true })).toBeInTheDocument();
@@ -237,7 +237,7 @@ describe("activity import errors", () => {
 
       await user.click(within(error).getByRole("button", { name: "Dismiss" }));
       const retry = new File([await valid.arrayBuffer()], "retry.fit");
-      await user.upload(screen.getByLabelText("Activity file"), retry);
+      await user.upload((await screen.findByLabelText("Activity file")), retry);
       const retried = await screen.findByRole("figure", { name: "Chart for retry.fit" });
       expect(screen.getByText("retry.fit", { exact: true })).toBeInTheDocument();
       expect(retried).toHaveAttribute("data-selection", selection);

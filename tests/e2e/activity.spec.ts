@@ -3,7 +3,8 @@ import { resolve } from "node:path";
 import { expect, test } from "@playwright/test";
 
 test.beforeEach(async ({ page }) => {
-  await page.route("**/api/v1/panel-setup", (route) => route.fulfill({ status: 404 }));
+  await page.route("**/api/v1/panel-setups", (route) =>
+    route.fulfill({ json: { initialized: false, panels: [] } }));
   await page.addInitScript(() => {
     Object.defineProperty(window, "showOpenFilePicker", { configurable: true, value: undefined });
   });
@@ -521,7 +522,7 @@ test("reenables the screen when the file picker is cancelled", async ({
 
   await page.evaluate(() => window.dispatchEvent(new Event("blur")));
   await expect(page.getByTestId("file-picker-backdrop")).toBeVisible();
-  await page.locator("#activity-file").dispatchEvent("cancel");
+  await page.getByLabel("Activity file").dispatchEvent("cancel");
   await expect(page.getByTestId("file-picker-backdrop")).toHaveCount(0);
   await expect(content).not.toHaveAttribute("inert", "");
 });

@@ -65,7 +65,7 @@ beforeEach(() => {
   vi.mocked(parseFitActivity).mockReset();
   localStorage.clear();
   sessionStorage.clear();
-  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 404 })));
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ initialized: false, panels: [] })));
 });
 
 afterEach(() => {
@@ -96,7 +96,7 @@ describe("activity loading screen", () => {
     vi.mocked(parseFitActivity).mockResolvedValue({ ...createActivity("refresh.fit"), records });
     const { container } = render(<ActivityScreen />);
     await waitFor(() => expect(screen.queryByText("Loading panel setup...")).not.toBeInTheDocument());
-    await user.upload(screen.getByLabelText("Activity file"), new File(["FIT"], "refresh.fit"));
+    await user.upload((await screen.findByLabelText("Activity file")), new File(["FIT"], "refresh.fit"));
     await waitForActivity("refresh.fit");
 
     async function openDialog() {
@@ -112,7 +112,7 @@ describe("activity loading screen", () => {
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Axis Values" })).not.toBeInTheDocument());
     const chart = screen.getByRole("img", { name: "Speed chart for refresh.fit" });
     const previousSelection = chart.getAttribute("data-selection");
-    const content = container.querySelector(".activity-screen__content");
+    const content = container.querySelector(".data-panel")?.parentElement;
     expect(content).not.toBeNull();
 
     dialog = await openDialog();
@@ -155,7 +155,7 @@ describe("activity loading screen", () => {
     vi.mocked(parseFitActivity).mockResolvedValue(createActivity(file.name));
 
     render(<ActivityScreen />);
-    await user.upload(screen.getByLabelText("Activity file"), file);
+    await user.upload((await screen.findByLabelText("Activity file")), file);
     await waitForActivity(file.name);
     expect(screen.queryByRole("img")).not.toBeInTheDocument();
 
@@ -177,10 +177,10 @@ describe("activity loading screen", () => {
     expect(screen.queryByRole("img")).not.toBeInTheDocument();
   });
 
-  it("starts blank with no selected file or chart", () => {
+  it("starts blank with no selected file or chart", async () => {
     render(<ActivityScreen />);
 
-    expect(screen.getByText("No file selected")).toBeInTheDocument();
+    expect(await screen.findByText("No file selected")).toBeInTheDocument();
     expect(screen.queryByRole("heading", { level: 2 })).not.toBeInTheDocument();
     expect(screen.queryByRole("img")).not.toBeInTheDocument();
   });
@@ -193,7 +193,7 @@ describe("activity loading screen", () => {
 
     render(<ActivityScreen />);
 
-    const picker = screen.getByLabelText("Activity file");
+    const picker = (await screen.findByLabelText("Activity file"));
     expect(picker).toHaveAttribute("type", "file");
     expect(picker).not.toHaveAttribute("multiple");
 
@@ -216,19 +216,19 @@ describe("activity loading screen", () => {
   it("keeps activity data local and does not persist it", async () => {
     const user = userEvent.setup();
     const file = await loadActivityFile("valid-activity.fit");
-    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 404 }));
+    const fetchMock = vi.fn<typeof fetch>(async () => Response.json({ initialized: false, panels: [] }));
     const xhrSend = vi.spyOn(XMLHttpRequest.prototype, "send");
     const storageWrite = vi.spyOn(Storage.prototype, "setItem");
     vi.stubGlobal("fetch", fetchMock);
     vi.mocked(parseFitActivity).mockResolvedValue(createActivity(file.name));
 
     render(<ActivityScreen />);
-    await user.upload(screen.getByLabelText("Activity file"), file);
+    await user.upload((await screen.findByLabelText("Activity file")), file);
     await waitForActivity(file.name);
     expect(screen.queryByRole("img")).not.toBeInTheDocument();
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(fetchMock.mock.calls[0][0]).toBe("/api/v1/panel-setup");
+    expect(fetchMock.mock.calls[0][0]).toBe("/api/v1/panel-setups");
     expect(fetchMock.mock.calls[0][1]?.body).toBeUndefined();
     expect(xhrSend).not.toHaveBeenCalled();
     expect(storageWrite).not.toHaveBeenCalled();
@@ -246,14 +246,14 @@ describe("activity loading screen", () => {
 
     render(<ActivityScreen />);
     await user.upload(
-      screen.getByLabelText("Activity file"),
+      (await screen.findByLabelText("Activity file")),
       previousFile,
     );
     await waitForActivity(previousFile.name);
     expect(screen.queryByRole("img")).not.toBeInTheDocument();
 
     await user.upload(
-      screen.getByLabelText("Activity file"),
+      (await screen.findByLabelText("Activity file")),
       replacementFile,
     );
 
@@ -276,7 +276,7 @@ describe("activity loading screen", () => {
     );
 
     render(<ActivityScreen />);
-    await user.upload(screen.getByLabelText("Activity file"), file);
+    await user.upload((await screen.findByLabelText("Activity file")), file);
 
     const warning = await screen.findByRole("button", { name: "Activity warnings" });
     const tooltip = screen.getByRole("tooltip", { hidden: true });
@@ -296,7 +296,7 @@ describe("activity loading screen", () => {
     );
 
     render(<ActivityScreen />);
-    const picker = screen.getByLabelText("Activity file");
+    const picker = (await screen.findByLabelText("Activity file"));
     await user.upload(picker, olderFile);
     await user.upload(picker, newerFile);
 
@@ -315,7 +315,7 @@ describe("activity loading screen", () => {
     vi.mocked(parseFitActivity).mockResolvedValue(createActivity(file.name));
 
     const { unmount } = render(<ActivityScreen />);
-    await user.upload(screen.getByLabelText("Activity file"), file);
+    await user.upload((await screen.findByLabelText("Activity file")), file);
     await waitForActivity(file.name);
     expect(screen.queryByRole("img")).not.toBeInTheDocument();
 

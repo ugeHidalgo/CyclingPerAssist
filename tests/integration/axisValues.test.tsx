@@ -19,7 +19,7 @@ async function openOptions(user: ReturnType<typeof userEvent.setup>) {
 }
 
 beforeEach(() => {
-  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 404 })));
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ initialized: false, panels: [] })));
 });
 
 afterEach(() => {
