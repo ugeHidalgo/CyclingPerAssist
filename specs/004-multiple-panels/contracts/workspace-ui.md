@@ -32,15 +32,39 @@ label and deletion action. Activating it must not initiate dragging. The modal i
 target, warns of unsaved changes when applicable, and supports confirm, cancel and Escape.
 Cancel changes neither current nor saved setup. Confirmation removes only the target; a
 definite saved-panel rejection retains it and reports retry guidance. While a save or deletion
-is pending or unresolved, prevent another save or deletion of that panel; allow resolution
+is pending or unresolved, prevent another save or deletion of that panel in the same instance; allow resolution
 retries and keep other panels usable. Handle an uncertain network outcome as specified in
 [panel-setups-api.md](./panel-setups-api.md). After deleting the selected panel, selection is
 null even when other panels remain.
 
+## Conflict resolution
+
+After an operation has a terminal result and the current authoritative state has been loaded,
+show an explicit conflict choice if its precondition failed, deletion returned `404`, or the
+state differs from the confirmed result. Preserve the current panel and edits while the choice is open. If loading
+fails, report the error and allow retrying the read; do not offer a choice based on stale data.
+
+- **Keep local changes**: when a saved row exists, use its latest revision and saved snapshot
+  as the baseline, retain the local changes as dirty, and require a new explicit Save
+  confirmation to persist them. If the row was deleted, retain the local configuration as a
+  new unsaved panel with a newly allocated UUID and session label, preserving its local
+  configuration, and require an explicit Save.
+- **Accept server state**: replace local state with the current saved state, or remove the
+  local panel if it was deleted remotely. First obtain explicit confirmation when this would
+  discard local changes; cancellation preserves them and the conflict choice.
+
+Neither choice automatically repeats a delete. To delete a currently saved row after resolving
+a conflict, the user must confirm deletion again against its latest revision. Any subsequent
+operation uses a new operation key and remains subject to revision checks; a further conflict
+returns to this flow. Resolve or clear the local journal entry only after the terminal result,
+authoritative read and user choice are complete. Escape may defer the choice but must preserve
+the conflict and provide an accessible way to reopen it; conflicting mutations remain blocked
+until a choice is made. Preserve keyboard access, focus containment and focus restoration.
+
 ## Modal and operation accessibility
 
-Present the panel-list and delete-confirmation modals above all panels regardless of panel
-count or stacking order, with their controls visible and operable by pointer and keyboard.
+Present the panel-list, delete-confirmation and conflict-resolution modals above all panels
+regardless of panel count or stacking order, with their controls visible and operable by pointer and keyboard.
 The backdrop must prevent interaction with panels behind it. Contain focus, support Escape
 to cancel when not busy, provide meaningful names and visible focus, and return focus to the
 invoker if it still exists.

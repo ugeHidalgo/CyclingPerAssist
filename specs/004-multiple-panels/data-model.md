@@ -26,6 +26,7 @@ other panels.
 | current | Current `PanelSetup`, including title, geometry, axes and source reference. |
 | persisted | Whether the panel has a saved row; false for new panels and the first-use default. |
 | baseline | Last successfully saved snapshot, null for a newly added panel, or the initial clean baseline of the unsaved first-use default. |
+| revision | Last reconciled saved revision UUID, or null when no saved row is associated with the panel. |
 | source | Panel-specific availability and local file handle state. |
 | activity | Panel-specific parsed generic activity. |
 | chart | Panel-specific projection and axis selection state. |
@@ -53,6 +54,7 @@ shape; existing database columns may use different names.
 |-------|------------------------|
 | id | Stable UUID primary key; preserve the legacy row identity. |
 | ownerId | Existing default user, `"default"`; operations are owner-scoped. |
+| revision | Opaque UUID revision; generated on migration and changed on each successful save. |
 | title | String of at most 200 characters. |
 | x | Nonnegative integer horizontal position in CSS px. |
 | y | Nonnegative integer vertical position in CSS px. |
@@ -66,8 +68,19 @@ Preserve legacy values and null axes across migration. Metadata excludes activit
 observations, browser file handles and absolute paths.
 
 There may be zero or more saved setups per default user. A confirmed save affects only the
-identified panel. The response is the committed snapshot; changes made after that snapshot
-remain in `current` and remain dirty rather than being overwritten.
+identified panel. A successful save returns only its revision; the authoritative snapshot is
+read separately. Changes made after the requested snapshot remain in `current` and remain dirty.
+
+## Deleted Panel Tombstone
+
+A successful deletion removes all saved setup metadata and atomically creates a durable marker
+which prevents reuse of the deleted UUID. Do not create a marker for a DELETE of an ID that
+never existed. Tombstones exclude titles, filenames, setup snapshots and activity data.
+
+| Field | Meaning and invariants |
+|-------|------------------------|
+| panelId | UUID of a deleted saved panel; unique and permanently unavailable for creation. |
+| ownerId | Existing default user, `"default"`; identifies the owner without retaining setup metadata. |
 
 ## Persisted Workspace Initialization
 
@@ -103,8 +116,8 @@ storage must not include activity data, browser file handles or absolute paths.
 | operationId | Stable UUID, unique for each logical mutation; retries reuse it. |
 | panelId | Stable UUID of the target panel; retained after panel deletion. |
 | method | Save or delete; part of the operation's request identity. |
-| requestFingerprint | Identity of the complete request, including method, target and metadata; reject a reused operation ID with different identity. |
-| terminalResult | Status and approved metadata needed to replay the terminal result, including a no-mutation not-found result; persisted atomically with any mutation. |
+| requestFingerprint | Cryptographic fingerprint of the complete request, including method, target, precondition and metadata; reject a reused operation ID with different identity. It is potentially sensitive, not anonymous. |
+| terminalResult | Terminal status and successful-save revision only, including no-mutation not-found or conflict results; persisted atomically with any mutation and never containing setup metadata or raw bodies. |
 
 ## Pending Mutation (browser-local)
 
@@ -120,6 +133,7 @@ Journal entries exclude activity bytes, observations, browser file handles and a
 | operationId | Stable UUID identical to the server operation key for every retry. |
 | panelId | Stable target panel UUID, including for a panel without a saved row. |
 | method | Save or delete; unchanged across retries. |
+| precondition | Original revision precondition or create-only condition; unchanged across retries. |
 | request | Exact original request metadata for replay; no activity contents, observations, browser handles or absolute paths. |
 
 ## State transitions and isolation
@@ -127,7 +141,8 @@ Journal entries exclude activity bytes, observations, browser file handles and a
 1. **Add**: allocate ID and label; insert empty, dirty panel; select and bring to front.
 2. **Edit/move/resize/load**: change only the target's current state; source refresh failures
    preserve its previous successful state and do not affect other panels.
-3. **Save**: capture target snapshot, confirm, then write by ID with a stable operation ID.
+3. **Save**: capture target snapshot, confirm, then write by ID with a stable operation ID and
+   the last observed revision, or the create-only condition for a new panel.
    On success update only that panel's confirmed snapshot; on definite rejection keep current
    and prior snapshot. If the outcome is unknown, report uncertainty and resolve the same
    operation before reconciling. Block other saves and deletions for that panel until resolved.
@@ -135,10 +150,17 @@ Journal entries exclude activity bytes, observations, browser file handles and a
    row is removed locally. For a saved panel, remove it only after confirmed server deletion;
    a definite failure retains current and saved state. A lost response requires resolving the
    same operation before reconciliation. Block other saves and deletions for that panel until
-   resolved. Never delete source files or browser handles; cancel or ignore late completions
+   resolved. Use the last observed revision and create a tombstone atomically with deletion.
+   Never delete source files or browser handles; cancel or ignore late completions
    for a deleted panel. Remove the ID from stacking and clear selection only if it was selected.
 5. **Restart**: discard unsaved changes according to existing close confirmation; use the
    persisted marker and saved records to restore. Recover journaled operations and their
    request snapshots before permitting conflicting mutations, including when a pending save
    has no saved row yet. Restore sources independently under existing permission and error
    rules.
+6. **Conflict**: once the operation is terminal and the authoritative state is available, offer
+   the choices in [workspace-ui.md](./contracts/workspace-ui.md#conflict-resolution). Keep
+   local changes until the user chooses; accepting a remote deletion removes the panel only
+   after any required discard confirmation. Keeping a remotely deleted panel replaces it with
+   a new, unsaved panel with a new UUID and session label while preserving its local
+   configuration. A later delete requires a new confirmation and precondition.

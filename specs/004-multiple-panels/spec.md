@@ -104,7 +104,7 @@ a failed deletion of a saved panel.
 7. **Given** a deletion response is lost and its outcome is unknown, **When** the user is
    notified, **Then** the panel and its current state remain available until the outcome is
    established, and the user can retry resolving the operation without starting a conflicting
-   save or deletion on that panel.
+   save or deletion on that panel in the same application instance.
 
 ---
 
@@ -139,7 +139,10 @@ then restore an existing single-panel setup.
 7. **Given** a save response is lost and its outcome is unknown, **When** the user is
    notified, **Then** the panel and its current changes remain available until the outcome is
    established, without claiming that the saved setup is unchanged or starting a conflicting
-   save or deletion on that panel.
+   save or deletion on that panel in the same application instance.
+8. **Given** another application instance changes or deletes a saved panel, **When** a stale
+   save or deletion is attempted, **Then** it cannot overwrite or recreate the panel and the
+   user can resolve the conflict without silently losing local changes.
 
 ---
 
@@ -181,9 +184,11 @@ stacking order, open its delete confirmation and cancel it.
 - The last panel may be deleted; the workspace then remains usable and Add can create another.
 - A save or deletion may be definitively rejected without committing, or its outcome may be
   unknown after a lost response. Report the distinction, retain current state, and establish
-  unknown outcomes safely before allowing a conflicting operation on the same panel.
+  unknown outcomes safely before allowing a conflicting operation in the same instance.
 - Several panels may refer to the same activity: deleting one must not delete the activity
   file or prevent the others from accessing their sources.
+- Another browser instance may change or delete a panel while an operation is pending. A
+  terminal conflict preserves local changes and offers an explicit resolution.
 
 ## Requirements *(mandatory)*
 
@@ -226,13 +231,16 @@ stacking order, open its delete confirmation and cancel it.
 - **FR-016**: Cancelling or dismissing the confirmation MUST leave the panel, current changes
   and saved setup unchanged.
 - **FR-017**: Confirming deletion MUST remove the target from the Data Area, panel list and,
-  if previously saved, persistent storage. It MUST NOT delete the source file or alter other
-  panels or their saved setups.
+  if previously saved, server-side setup storage. It MUST NOT delete the source file or alter other
+  panels or their saved setups. Minimal operation receipts and deleted-ID markers MAY remain
+  to prevent unsafe retries, but MUST NOT contain copies of the deleted setup metadata.
+  Unresolved operations in other browser instances may temporarily retain their local request
+  metadata until those instances resolve them.
 - **FR-018**: If deletion of a saved panel is definitively rejected without committing, the
   system MUST keep the panel and its current changes available, retain its saved setup, report
   the failure and permit retry. If the outcome is unknown, the system MUST retain the panel
   and current state, report the uncertainty and safely establish the outcome before completing
-  deletion or allowing a conflicting operation on that panel.
+  deletion or allowing a conflicting operation on that panel in the same instance.
 - **FR-019**: Users MUST be able to delete the last panel; after deletion the empty Data Area
   MUST remain usable and allow Add. Deleting a selected panel MUST leave no panel selected,
   even when other panels remain.
@@ -243,8 +251,9 @@ stacking order, open its delete confirmation and cancel it.
   cancelling Save or a definite rejection without commit MUST retain that panel's current
   changes and previous saved setup. If the outcome is unknown, the system MUST retain current
   changes, report the uncertainty and safely establish the outcome before marking the snapshot
-  saved or allowing a conflicting operation on that panel. While a save or deletion is pending
-  for a panel, the system MUST prevent another save or deletion for that panel from starting.
+  saved or allowing a conflicting operation on that panel in the same instance. While a save
+  or deletion is pending for a panel, that instance MUST prevent another save or deletion for
+  that panel from starting; independent instances use revision conflict checks.
 - **FR-022**: The system MUST restore all saved panels independently on reopening, including
   existing single-panel setups, while retaining existing source-permission and recovery rules.
   Selection and user-adjusted stacking order MUST NOT be restored across sessions. If the
@@ -261,6 +270,14 @@ stacking order, open its delete confirmation and cancel it.
   no panels exist. Cancelling the list MUST NOT change selection or stacking order.
 - **FR-027**: The workspace MUST NOT impose a fixed product-defined maximum number of Data
   Panels.
+- **FR-028**: Concurrent application instances MUST NOT overwrite or recreate a panel using
+  stale saved state. An operation that conflicts with a newer saved state or deletion MUST
+  leave that state unchanged and report the conflict.
+- **FR-029**: Once a conflicting operation has a known result and the current saved state is
+  available, users MUST be able to retain their local changes for an explicit later save, or
+  accept the saved state after confirming any loss of changes. If the saved panel was deleted,
+  retaining local changes MUST create an unsaved panel with a new identity. A subsequent
+  deletion MUST require a new confirmation.
 
 ### Key Entities
 

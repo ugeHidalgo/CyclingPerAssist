@@ -64,6 +64,17 @@ string to use an isolated database. To stop the isolated project when finished, 
    transmitted; no activity content, derived observations, file handles or absolute paths.
    Verify a null source and a source with a valid filename are accepted, while a source object
    with an empty filename is rejected without changing the saved setup.
+8. Open two independent application instances against the isolated database. Race saves from
+   the same revision, then delay a save until after another instance deletes that panel.
+   Verify stale operations do not overwrite or recreate it. In each conflict, exercise keeping
+   local changes and accepting server state, including discard confirmation, a remotely deleted
+   panel becoming a new unsaved ID, and a fresh delete confirmation.
+9. After saving and deleting a panel, inspect the isolated database and operation replays.
+   Verify no receipt or tombstone contains its title, filename, setup snapshot or raw request/
+   response body; only the documented minimal identifiers, fingerprint, status and revision
+   remain. Replaying the original save must not restore the deleted panel or return its setup.
+   Verify each browser clears its own pending journal entry after resolving the operation and
+   conflict; a disconnected browser's unresolved local entry cannot be cleared remotely.
 
 ## Automated validation
 

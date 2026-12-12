@@ -82,15 +82,35 @@
   until the server confirms its result, then reconcile the authoritative setup. Persist an
   operation receipt atomically with every save/delete so delayed duplicate requests cannot
   mutate the panel again. Block both save and delete for that panel while either operation
-  is pending or unresolved; retrying the same operation is allowed. Record the operation key
-  and exact metadata locally before sending it so the same operation can be resolved after a
-  reload; report journal failures instead of sending unsafe mutations. Other panels remain usable.
+  is pending or unresolved in that client; retrying the same operation is allowed. Record the
+  operation key, precondition and exact metadata locally before sending it so the same operation
+  can be resolved after a reload; report journal failures instead of sending unsafe mutations.
+  Other panels remain usable.
 - **Rationale**: A network failure can occur after a database commit; a client cannot guarantee
   that an unacknowledged remote delete rolled back. Distinguishing unknown from definite failure
   prevents false success or false assurances while honoring the failure-recovery intent.
 - **Alternatives considered**: Remove locally before confirmation (data-loss risk); assume all
   transport failures roll back (incorrect for distributed requests); rely on a collection GET
   alone (an earlier request might still commit after the GET).
+
+### Cross-client conflicts and deleted metadata
+
+- **Decision**: Assign each saved setup an opaque revision. Require create-only preconditions
+  for new IDs and the observed revision for updates and deletes; a successful delete leaves a
+  minimal durable tombstone so delayed writes cannot reuse its ID. Version checks and mutations
+  are atomic, and operation receipts are checked before evaluating replay preconditions.
+  Receipts retain only identifiers, request fingerprint, status and successful-save revision,
+  not setup snapshots. Treat fingerprints and identifiers as potentially sensitive, not anonymous.
+- **Rationale**: Browser-local serialization alone cannot prevent another tab or browser from
+  deleting a panel before a delayed save reaches the server. Replaying a full saved snapshot
+  from a retained receipt would also preserve the deleted setup's metadata.
+- **Conflict handling**: Once the terminal outcome and authoritative state are known, let the
+  user keep local changes for an explicit later save, or accept server state after confirming
+  any discard. If remotely deleted, keeping changes creates a new unsaved ID. Never retry a
+  conflicted deletion automatically.
+- **Alternatives considered**: A browser-only lock (does not coordinate separate browsers or
+  delayed requests); retaining full response bodies (retains deleted setup metadata); repeated
+  GET without a user decision (cannot resolve a persistent mismatch).
 
 ### Validation and performance
 

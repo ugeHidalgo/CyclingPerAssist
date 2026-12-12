@@ -9,8 +9,10 @@
 Extend the existing single Data Panel into an independently configurable collection. Manage
 selection and stacking in the workspace; isolate each panel's activity, chart, geometry,
 dirty state and asynchronous operations; and persist each confirmed setup by stable identity.
-Serialize each panel's saves and deletions and use durable mutation receipts and a browser-local
-pending-operation journal to resolve lost responses safely, including after reload. Migrate
+Serialize each panel's saves and deletions within a client; use revision preconditions,
+deleted-ID markers, minimal durable mutation receipts and a browser-local pending-operation
+journal to handle cross-client races and lost responses, including after reload. Provide
+explicit conflict resolution that preserves local changes until the user chooses. Migrate
 existing setups without loss, distinguish first use from an intentionally emptied workspace,
 and expose accessible management and deletion controls.
 
@@ -118,7 +120,8 @@ single-panel state into unkeyed globals.
 3. Implement creation, geometry, selection, panel list, stacking and safe deletion. Keep
    dialogs above every panel, prevent X from starting a drag, and preserve keyboard focus.
 4. Integrate independent save/restore, unload guard and errors. Test multiple panels,
-   unavailable sources, shared activity sources, delete retry and empty workspace across restart.
+   unavailable sources, shared activity sources, two-client revision conflicts, delete retry
+   and empty workspace across restart.
 5. Run targeted frontend/API tests, production build and relevant Playwright scenarios;
    verify privacy payloads, keyboard operation and exact contrast requirements.
 
@@ -140,5 +143,6 @@ Detailed decisions, data invariants and endpoint/UI behavior are in [research.md
 ## Complexity Tracking
 
 No constitution violations. The workspace initialization marker and per-panel identity
-preserve first-use semantics and independent persistence; durable mutation receipts and a
-local pending-operation journal allow safe resolution after uncertain responses or reloads.
+preserve first-use semantics and independent persistence; minimal durable mutation receipts,
+deleted-ID markers, version checks and a local pending-operation journal allow safe resolution
+after concurrent edits, uncertain responses or reloads without retaining deleted setup copies.
