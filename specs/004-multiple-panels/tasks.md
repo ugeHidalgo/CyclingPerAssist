@@ -19,7 +19,14 @@ All paths are relative to the repository root.
 
 **Purpose**: Verify existing tools and use isolated data; do not modify shared volumes.
 
-- [ ] T001 Verify the prerequisites, existing application state and isolated database instructions in `specs/004-multiple-panels/quickstart.md`; record baseline failures without changing shared data.
+- [X] T001 Verify the prerequisites, existing application state and isolated database instructions in `specs/004-multiple-panels/quickstart.md`; record baseline failures without changing shared data.
+
+  Baseline (2026-12-12): Node and npm are not on the default shell PATH; Node 24.14.1 and
+  npm 11.17.0 are available under `$HOME/.nvm/versions/node/v24.14.1/bin`. Frontend tests:
+  137 passed. The existing application is healthy but occupies port 8080. The proposed
+  isolated Compose project has no containers or volumes; do not start its documented
+  port-8080 configuration until a safe, non-conflicting port is arranged. No shared data was
+  changed.
 
 ## Phase 2: Foundational — Blocking Prerequisites
 
