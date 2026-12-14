@@ -170,6 +170,7 @@ input {
 
 .data-panel {
   position: absolute;
+  z-index: 0;
   display: grid;
   grid-template-rows: 25px minmax(0, 1fr) 40px;
   gap: 0;

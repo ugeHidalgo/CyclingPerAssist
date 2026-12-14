@@ -3,8 +3,8 @@ import { AboutDialog } from "../components/AboutDialog.tsx";
 import { AreaDataTitle } from "../components/AreaDataTitle.tsx";
 import { ImportError } from "../components/ImportError.tsx";
 import { PanelController } from "../components/DataPanel/PanelController.tsx";
-import { createDefaultPanelSetup, createLivePanel, isPanelSetupDirty } from "../domain/panelSetup.ts";
-import { createWorkspace, restoreWorkspace, type Workspace } from "../domain/workspaceState.ts";
+import { createAddedPanelSetup, createDefaultPanelSetup, createLivePanel, isPanelSetupDirty } from "../domain/panelSetup.ts";
+import { addPanel, createWorkspace, restoreWorkspace, type Workspace } from "../domain/workspaceState.ts";
 import { getPanelSetups, parsePanelMetadata, replayPendingSave } from "../services/panelSetupApi.ts";
 import { listPendingMutations, removePendingMutation, type PendingMutation } from "../storage/pendingPanelMutations.ts";
 
@@ -119,6 +119,21 @@ export function ActivityScreen() {
     return () => window.removeEventListener("beforeunload", beforeUnload);
   }, [dirty]);
 
+  function handleAddPanel() {
+    const area = dataAreaRef.current;
+    if (!area || !loaded) throw new Error("The workspace is not ready to add a panel.");
+    const bounds = area.getBoundingClientRect();
+    const setup = createAddedPanelSetup(
+      { widthPx: window.innerWidth, heightPx: window.innerHeight },
+      { leftPx: bounds.left, topPx: bounds.top, widthPx: bounds.width, heightPx: bounds.height },
+    );
+    const id = crypto.randomUUID();
+    setLoaded((current) => {
+      if (!current) throw new Error("The workspace is not ready to add a panel.");
+      return { ...current, workspace: addPanel(current.workspace, setup, id) };
+    });
+  }
+
   return (
     <main className="activity-screen">
       <div className="activity-screen__content"
@@ -127,6 +142,7 @@ export function ActivityScreen() {
         <AreaDataTitle
           gridVisible={gridVisible}
           onToggleGrid={() => setGridVisible((current) => !current)}
+          onAddPanel={handleAddPanel}
           onOpenAbout={() => {
             aboutFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
             setAboutOpen(true);

@@ -36,8 +36,8 @@ export function restoreWorkspace(saved: readonly (PanelSetup & { id: string; rev
   };
 }
 
-export function addPanel(workspace: Workspace, setup: PanelSetup): Workspace {
-  const id = crypto.randomUUID();
+export function addPanel(workspace: Workspace, setup: PanelSetup, id = crypto.randomUUID()): Workspace {
+  if (workspace.panels[id]) throw new Error("Cannot add a panel with an existing ID.");
   return {
     ...workspace,
     panels: {

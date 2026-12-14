@@ -1,22 +1,23 @@
 import { useRef, useState } from "react";
 import { DropdownMenu } from "./DropdownMenu.tsx";
 
-const menus = [
-  { label: "Cycling Performance", item: "About Cycling Performance Assistant" },
-  { label: "View", item: "Data Area Grid" },
-];
-
 interface AreaDataTitleProps {
   gridVisible: boolean;
   onToggleGrid: () => void;
   onOpenAbout: () => void;
+  onAddPanel: () => void;
 }
 
-export function AreaDataTitle({ gridVisible, onToggleGrid, onOpenAbout }: AreaDataTitleProps) {
+export function AreaDataTitle({ gridVisible, onToggleGrid, onOpenAbout, onAddPanel }: AreaDataTitleProps) {
   const [open, setOpen] = useState<number | null>(null);
   const [active, setActive] = useState(0);
   const [direction, setDirection] = useState<"first" | "last">("first");
   const refs = useRef<Array<HTMLButtonElement | null>>([]);
+  const menus = [
+    { label: "Cycling Performance", items: [{ label: "About Cycling Performance Assistant", onSelect: onOpenAbout }] },
+    { label: "Data Panel", items: [{ label: "Add", onSelect: onAddPanel }] },
+    { label: "View", items: [{ label: "Data Area Grid", checked: gridVisible, onSelect: onToggleGrid }] },
+  ];
 
   function close() {
     setOpen(null);
@@ -71,12 +72,7 @@ export function AreaDataTitle({ gridVisible, onToggleGrid, onOpenAbout }: AreaDa
             <DropdownMenu
               key={menu.label}
               className="area-data-title__menu"
-              items={[{
-                label: menu.item,
-                ...(index === 1
-                  ? { checked: gridVisible, onSelect: onToggleGrid }
-                  : { onSelect: onOpenAbout }),
-              }]}
+              items={menu.items}
               initialFocus={direction}
               onClose={close}
             />

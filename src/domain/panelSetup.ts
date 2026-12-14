@@ -79,6 +79,30 @@ export function createDefaultPanelSetup(dataArea: DataAreaSize): PanelSetup {
   };
 }
 
+export function createAddedPanelSetup(
+  viewport: DataAreaSize,
+  dataArea: DataAreaSize & { readonly leftPx: number; readonly topPx: number },
+): PanelSetup {
+  const widthPx = 300;
+  const heightPx = 200;
+  return {
+    title: "",
+    xPx: Math.max(0, Math.min(
+      Math.round(viewport.widthPx / 2 - widthPx / 2 - dataArea.leftPx),
+      Math.floor(dataArea.widthPx - widthPx),
+    )),
+    yPx: Math.max(0, Math.min(
+      Math.round(viewport.heightPx / 2 - heightPx / 2 - dataArea.topPx),
+      Math.floor(dataArea.heightPx - heightPx),
+    )),
+    widthPx,
+    heightPx,
+    horizontalDataField: null,
+    verticalDataField: null,
+    source: { handleId: null, fileName: null },
+  };
+}
+
 export type PanelResizeDirection =
   | "left"
   | "right"
@@ -93,13 +117,6 @@ export function clampPanelPosition(
   setup: PanelSetup,
   dataArea: DataAreaSize,
 ): PanelSetup {
-  if (
-    dataArea.widthPx < setup.widthPx ||
-    dataArea.heightPx < setup.heightPx
-  ) {
-    return { ...setup, xPx: 0, yPx: 0 };
-  }
-
   return {
     ...setup,
     xPx: Math.max(0, Math.min(setup.xPx, dataArea.widthPx - setup.widthPx)),
@@ -113,13 +130,6 @@ export function dragPanel(
   deltaYPx: number,
   dataArea: DataAreaSize,
 ): PanelSetup {
-  if (
-    dataArea.widthPx < setup.widthPx ||
-    dataArea.heightPx < setup.heightPx
-  ) {
-    return { ...setup, xPx: 0, yPx: 0 };
-  }
-
   return clampPanelPosition(
     {
       ...setup,
