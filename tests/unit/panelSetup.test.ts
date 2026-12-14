@@ -1,30 +1,18 @@
 import { describe, expect, it } from "vitest";
-import * as panelSetup from "../../src/domain/panelSetup.ts";
 import {
   clampPanelPosition,
+  createAddedPanelSetup,
   createDefaultPanelSetup,
   dragPanel,
   isPanelSetupDirty,
   normalizePanelTitle,
   resizePanel,
   truncatePanelTitle,
-  type PanelSetup,
 } from "../../src/domain/panelSetup.ts";
-
-function createAddedSetup(
-  viewport: { widthPx: number; heightPx: number },
-  dataArea: { leftPx: number; topPx: number; widthPx: number; heightPx: number },
-): PanelSetup {
-  const create: unknown = Reflect.get(panelSetup, "createAddedPanelSetup");
-  if (typeof create !== "function") {
-    throw new Error("createAddedPanelSetup must provide viewport-centered creation geometry");
-  }
-  return create(viewport, dataArea);
-}
 
 describe("added panel geometry (T018)", () => {
   it("creates an empty 300 by 200 panel centered on the viewport, in Data Area coordinates", () => {
-    expect(createAddedSetup(
+    expect(createAddedPanelSetup(
       { widthPx: 900, heightPx: 700 },
       { leftPx: 2, topPx: 32, widthPx: 896, heightPx: 666 },
     )).toEqual({
@@ -39,7 +27,7 @@ describe("added panel geometry (T018)", () => {
     ["height", { leftPx: 100, topPx: 50, widthPx: 500, heightPx: 150 }, 200, 0],
     ["both dimensions", { leftPx: 100, topPx: 50, widthPx: 250, heightPx: 150 }, 0, 0],
   ])("clips an undersized %s independently without reducing panel dimensions", (_dimension, area, xPx, yPx) => {
-    expect(createAddedSetup({ widthPx: 900, heightPx: 700 }, area))
+    expect(createAddedPanelSetup({ widthPx: 900, heightPx: 700 }, area))
       .toMatchObject({ xPx, yPx, widthPx: 300, heightPx: 200 });
   });
 
@@ -47,8 +35,19 @@ describe("added panel geometry (T018)", () => {
     [{ leftPx: 500, topPx: 400, widthPx: 500, heightPx: 400 }, 0, 0],
     [{ leftPx: 0, topPx: 0, widthPx: 350, heightPx: 220 }, 50, 20],
   ])("clamps each viewport-centered coordinate to the available boundary", (area, xPx, yPx) => {
-    expect(createAddedSetup({ widthPx: 900, heightPx: 700 }, area))
+    expect(createAddedPanelSetup({ widthPx: 900, heightPx: 700 }, area))
       .toMatchObject({ xPx, yPx, widthPx: 300, heightPx: 200 });
+  });
+
+  it("rounds centered positions to pixels without crossing fractional area bounds", () => {
+    expect(createAddedPanelSetup(
+      { widthPx: 901, heightPx: 701 },
+      { leftPx: 2, topPx: 32, widthPx: 896.5, heightPx: 666.5 },
+    )).toMatchObject({ xPx: 299, yPx: 219 });
+    expect(createAddedPanelSetup(
+      { widthPx: 900, heightPx: 700 },
+      { leftPx: 0, topPx: 0, widthPx: 350.7, heightPx: 220.7 },
+    )).toMatchObject({ xPx: 50, yPx: 20 });
   });
 
   it.each([

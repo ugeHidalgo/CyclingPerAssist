@@ -89,7 +89,7 @@ export function PanelController({ panel, dataAreaRef, onDirtyChange, onPickerAct
   );
   const requestId = useRef(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const initializedPanel = useRef(panel.persisted);
+  const initializedPanel = useRef(panel.persisted || panel.baseline === null);
   const [filePickerState, setFilePickerState] = useState<
     "closed" | "opening" | "open"
   >("closed");
@@ -356,21 +356,21 @@ export function PanelController({ panel, dataAreaRef, onDirtyChange, onPickerAct
     try {
       const selected = "getFile" in file ? await file.getFile() : file;
       data = await selected.arrayBuffer();
+      if (requestId.current !== currentRequestId) return;
     } catch (error) {
-      if (requestId.current === currentRequestId) {
-        pendingHandle.current = previousPending;
-        setPanelSource(previousSource);
-        setPanelSetup((current) => ({
-          ...current,
-          source:
-            previousSource.status === "none"
-              ? { handleId: null, fileName: null }
-              : {
-                  handleId: previousSource.handleId,
-                  fileName: previousSource.fileName,
-                },
-        }));
-      }
+      if (requestId.current !== currentRequestId) return;
+      pendingHandle.current = previousPending;
+      setPanelSource(previousSource);
+      setPanelSetup((current) => ({
+        ...current,
+        source:
+          previousSource.status === "none"
+            ? { handleId: null, fileName: null }
+            : {
+                handleId: previousSource.handleId,
+                fileName: previousSource.fileName,
+              },
+      }));
       dispatch({
         type: "failure",
         requestId: currentRequestId,
@@ -404,20 +404,19 @@ export function PanelController({ panel, dataAreaRef, onDirtyChange, onPickerAct
         }
       }
     } catch (error) {
-      if (requestId.current === currentRequestId) {
-        pendingHandle.current = previousPending;
-        setPanelSource(previousSource);
-        setPanelSetup((current) => ({
-          ...current,
-          source:
-            previousSource.status === "none"
-              ? { handleId: null, fileName: null }
-              : {
-                  handleId: previousSource.handleId,
-                  fileName: previousSource.fileName,
-                },
-        }));
-      }
+      if (requestId.current !== currentRequestId) return;
+      pendingHandle.current = previousPending;
+      setPanelSource(previousSource);
+      setPanelSetup((current) => ({
+        ...current,
+        source:
+          previousSource.status === "none"
+            ? { handleId: null, fileName: null }
+            : {
+                handleId: previousSource.handleId,
+                fileName: previousSource.fileName,
+              },
+      }));
       dispatch({
         type: "failure",
         requestId: currentRequestId,

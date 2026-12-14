@@ -71,6 +71,8 @@ export function DataPanel({
   function resizeDirection(event: PointerEvent<HTMLElement>): PanelResizeDirection | null {
     const bounds = event.currentTarget.getBoundingClientRect();
     if (bounds.width <= 0 || bounds.height <= 0) return null;
+    if (event.clientX < bounds.left || event.clientX > bounds.right ||
+        event.clientY < bounds.top || event.clientY > bounds.bottom) return null;
     const left = event.clientX - bounds.left <= 3;
     const right = bounds.right - event.clientX <= 3;
     const top = event.clientY - bounds.top <= 3;

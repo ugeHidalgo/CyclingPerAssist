@@ -43,6 +43,9 @@ test("adds centered, empty panels with the newest visibly in front", async ({ pa
   await expect(first.getByRole("heading")).toHaveCount(0);
   await expect(first.getByRole("figure")).toHaveCount(0);
 
+  await first.getByRole("button", { name: "Options" }).click();
+  const oldMenuItem = first.getByRole("menuitem", { name: "Edit title" });
+  const oldMenuBounds = await box(oldMenuItem);
   await addPanel(page);
   await expect(panels).toHaveCount(2);
   const second = panels.nth(1);
@@ -55,6 +58,9 @@ test("adds centered, empty panels with the newest visibly in front", async ({ pa
     const bounds = element.getBoundingClientRect();
     return document.elementFromPoint(bounds.left + 20, bounds.top + 10)?.closest(".data-panel") === element;
   })).toBe(true);
+  expect(await second.evaluate((element, point) =>
+    document.elementFromPoint(point.x, point.y)?.closest(".data-panel") === element,
+  { x: oldMenuBounds.x + oldMenuBounds.width / 2, y: oldMenuBounds.y + oldMenuBounds.height / 2 })).toBe(true);
 });
 
 test("moves and resizes two overlapping panels without altering their neighbor", async ({ page }) => {
@@ -88,9 +94,25 @@ test("moves and resizes two overlapping panels without altering their neighbor",
   });
   expect(await box(second)).toEqual(movedSecond);
 
-  await drag(page, movedSecond.x + movedSecond.width - 1, movedSecond.y + movedSecond.height - 1, 40, 50);
+  await drag(page, movedSecond.x + movedSecond.width - 2, movedSecond.y + movedSecond.height - 2, 40, 50);
   expect(await box(second)).toEqual({
     ...movedSecond, width: movedSecond.width + 40, height: movedSecond.height + 50,
   });
   expect(await box(first)).toEqual(resizedFirst);
 });
+
+for (const viewport of [{ width: 250, height: 700 }, { width: 900, height: 180 }]) {
+  test(`clips a new panel independently at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.goto("/");
+    await addPanel(page);
+    const panel = await box(page.getByRole("region", { name: "Data Panel" }));
+    const area = await box(page.locator(".data-area"));
+    expect(panel).toEqual({
+      x: area.width < 300 ? area.x : viewport.width / 2 - 150,
+      y: area.height < 200 ? area.y : viewport.height / 2 - 100,
+      width: 300, height: 200,
+    });
+    await expect(page.locator(".data-area")).toHaveCSS("overflow", "hidden");
+  });
+}

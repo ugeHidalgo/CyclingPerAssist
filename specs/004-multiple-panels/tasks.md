@@ -73,12 +73,12 @@ resize them so they overlap; verify exact initial dimensions and per-axis clampi
 
 ### Implementation
 
-- [ ] T021 [US1] Implement new-panel construction and viewport-to-Data-Area per-axis geometry in `src/domain/panelSetup.ts`, retaining existing drag and resize behavior and implementing `Live Data Panel.current` in `specs/004-multiple-panels/data-model.md`.
-- [ ] T022 [US1] Add Data Panel → Add in `src/components/AreaDataTitle.tsx`, keeping the existing Cycling Performance and View controls in the specified order.
-- [ ] T023 [US1] Wire Add and keyed panel rendering in `src/app/ActivityScreen.tsx` and `src/components/DataPanel/PanelController.tsx`; create a stable ID/label, empty dirty panel, initial selection and frontmost stacking per `Workspace.panels`, `Workspace.selectedId`, `Workspace.stacking` and `Workspace.nextLabel` in `specs/004-multiple-panels/data-model.md`.
-- [ ] T024 [US1] Adapt `src/components/DataPanel/DataPanel.tsx` and `src/styles/theme.css` to render independent geometry and overlapping panels while preserving pointer capture, content controls, clipping and chart resizing.
-- [ ] T025 [US1] Preserve per-panel Options, title, source, axes, chart and confirmed Save behavior in `src/components/DataPanel/PanelController.tsx`; guard pending imports against stale panel-specific request IDs.
-- [ ] T026 [US1] Run the US1 unit, integration and browser scenarios in `tests/unit/panelSetup.test.ts`, `tests/integration/multiplePanelsCreation.test.tsx` and `tests/e2e/multiplePanelsCreation.spec.ts` using the isolated setup in `specs/004-multiple-panels/quickstart.md`.
+- [X] T021 [US1] Implement new-panel construction and viewport-to-Data-Area per-axis geometry in `src/domain/panelSetup.ts`, retaining existing drag and resize behavior and implementing `Live Data Panel.current` in `specs/004-multiple-panels/data-model.md`.
+- [X] T022 [US1] Add Data Panel → Add in `src/components/AreaDataTitle.tsx`, keeping the existing Cycling Performance and View controls in the specified order.
+- [X] T023 [US1] Wire Add and keyed panel rendering in `src/app/ActivityScreen.tsx` and `src/components/DataPanel/PanelController.tsx`; create a stable ID/label, empty dirty panel, initial selection and frontmost stacking per `Workspace.panels`, `Workspace.selectedId`, `Workspace.stacking` and `Workspace.nextLabel` in `specs/004-multiple-panels/data-model.md`.
+- [X] T024 [US1] Adapt `src/components/DataPanel/DataPanel.tsx` and `src/styles/theme.css` to render independent geometry and overlapping panels while preserving pointer capture, content controls, clipping and chart resizing.
+- [X] T025 [US1] Preserve per-panel Options, title, source, axes, chart and confirmed Save behavior in `src/components/DataPanel/PanelController.tsx`; guard pending imports against stale panel-specific request IDs.
+- [X] T026 [US1] Run the US1 unit, integration and browser scenarios in `tests/unit/panelSetup.test.ts`, `tests/integration/multiplePanelsCreation.test.tsx` and `tests/e2e/multiplePanelsCreation.spec.ts` using the isolated setup in `specs/004-multiple-panels/quickstart.md`.
 
 **Checkpoint**: US1 independently demonstrates creation and arrangement without altering
 another panel. MVP does not yet include all selection, deletion or multi-panel restart flows.

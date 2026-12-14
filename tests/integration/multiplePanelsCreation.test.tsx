@@ -204,4 +204,51 @@ describe("adding and arranging independent panels (T019)", () => {
     await waitFor(() => expect(geometry(first)).toMatchObject({ width: "350px", height: "240px" }));
     expect(geometry(second)).toEqual(unchanged);
   });
+
+  it("saves an added panel without changing a dirty first-use panel", async () => {
+    const user = userEvent.setup();
+    const revision = "3025f311-04d9-4c5d-b58b-5daa1f82a074";
+    let committed: Record<string, unknown> | null = null;
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === "PUT") {
+        committed = {
+          ...JSON.parse(String(init.body)),
+          id: String(input).split("/").at(-1), ownerId: "default", revision,
+        };
+        return new Response(null, { status: 204, headers: { "Panel-Revision": revision } });
+      }
+      return Response.json({ initialized: committed !== null, panels: committed ? [committed] : [] });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    render(<ActivityScreen />);
+    const first = await screen.findByRole("region", { name: "Data Panel" });
+    await user.click(within(first).getByRole("button", { name: "Options" }));
+    await user.click(within(first).getByRole("menuitem", { name: "Edit title" }));
+    await user.type(within(first).getByRole("textbox", { name: "Data panel title" }), "First draft");
+    await user.keyboard("{Enter}");
+    const firstGeometry = geometry(first);
+    await addPanel(user);
+    const panels = screen.getAllByRole("region", { name: "Data Panel" });
+    expect(panels).toHaveLength(2);
+    const second = panels[1];
+    expect(fetchMock.mock.calls.filter(([, init]) => init?.method === "PUT")).toHaveLength(0);
+    expect(geometry(first)).toEqual(firstGeometry);
+    await user.click(within(second).getByRole("button", { name: "Options" }));
+    await user.click(within(second).getByRole("menuitem", { name: "Edit title" }));
+    await user.type(within(second).getByRole("textbox", { name: "Data panel title" }), "Second saved");
+    await user.keyboard("{Enter}");
+    await user.click(within(second).getByRole("button", { name: "Options" }));
+    await user.click(within(second).getByRole("menuitem", { name: "Save" }));
+    await user.click(within(screen.getByRole("dialog", { name: "Save panel setup" }))
+      .getByRole("button", { name: "Confirm save" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Save panel setup" })).not.toBeInTheDocument());
+    const writes = fetchMock.mock.calls.filter(([, init]) => init?.method === "PUT");
+    expect(writes).toHaveLength(1);
+    expect(JSON.parse(String(writes[0][1]?.body))).toMatchObject({ title: "Second saved" });
+    expect(within(first).getByRole("heading", { name: "First draft" })).toBeInTheDocument();
+    expect(geometry(first)).toEqual(firstGeometry);
+    const beforeUnload = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(beforeUnload);
+    expect(beforeUnload.defaultPrevented).toBe(true);
+  });
 });

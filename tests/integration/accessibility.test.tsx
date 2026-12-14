@@ -242,7 +242,7 @@ describe("activity screen accessibility", () => {
     await screen.findByRole("button", { name: "Options" });
     const menu = screen.getByRole("menubar", { name: "Area Data Title" });
     const triggers = screen.getAllByRole("menuitem", { expanded: false });
-    expect(triggers.map((item) => item.textContent)).toEqual(["Cycling Performance", "View"]);
+    expect(triggers.map((item) => item.textContent)).toEqual(["Cycling Performance", "Data Panel", "View"]);
     expect(menu).toContainElement(triggers[0]);
     await user.tab();
     expect(triggers[0]).toHaveFocus();
@@ -260,13 +260,17 @@ describe("activity screen accessibility", () => {
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(triggers[0]).toHaveFocus();
+    await user.keyboard("{ArrowRight}{ArrowDown}");
+    expect(screen.getByRole("menuitem", { name: "Add" })).toHaveFocus();
+    await user.keyboard("{Escape}");
+    expect(triggers[1]).toHaveFocus();
     await user.keyboard("{ArrowRight}{Enter}");
     const grid = screen.getByRole("menuitemcheckbox", { name: "Data Area Grid" });
     expect(grid).toHaveAttribute("aria-checked", "false");
     expect(grid).toHaveFocus();
     await user.keyboard("{Enter}");
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
-    expect(triggers[1]).toHaveFocus();
+    expect(triggers[2]).toHaveFocus();
     expect(document.querySelector(".data-area")).toHaveClass("data-area--grid");
     await user.keyboard("{Enter}");
     expect(screen.getByRole("menuitemcheckbox", { name: "Data Area Grid" })).toHaveAttribute("aria-checked", "true");
