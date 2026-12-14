@@ -67,9 +67,9 @@ resize them so they overlap; verify exact initial dimensions and per-axis clampi
 
 ### Tests
 
-- [ ] T018 [P] [US1] Add geometry tests in `tests/unit/panelSetup.test.ts` for viewport-centered 300 × 200 creation, each undersized dimension separately, boundary clamping, clipping and 200 × 200 resize minimum.
-- [ ] T019 [P] [US1] Add integration tests in `tests/integration/multiplePanelsCreation.test.tsx` for Add, empty independent configuration, per-panel source/chart isolation, drag/resize and unchanged neighboring panels.
-- [ ] T020 [P] [US1] Add browser scenarios in `tests/e2e/multiplePanelsCreation.spec.ts` for menu order, exact size, visual overlap and moving/resizing two panels.
+- [X] T018 [P] [US1] Add geometry tests in `tests/unit/panelSetup.test.ts` for viewport-centered 300 × 200 creation, each undersized dimension separately, boundary clamping, clipping and 200 × 200 resize minimum.
+- [X] T019 [P] [US1] Add integration tests in `tests/integration/multiplePanelsCreation.test.tsx` for Add, empty independent configuration, per-panel source/chart isolation, drag/resize and unchanged neighboring panels.
+- [X] T020 [P] [US1] Add browser scenarios in `tests/e2e/multiplePanelsCreation.spec.ts` for menu order, exact size, visual overlap and moving/resizing two panels.
 
 ### Implementation
 
