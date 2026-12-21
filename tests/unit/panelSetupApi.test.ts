@@ -46,6 +46,42 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("panel setup API contract (T024)", () => {
+  it("journals and replays a conditional delete with the same operation identity", async () => {
+    const api = await import("../../src/services/panelSetupApi.ts");
+    const journal = await import("../../src/storage/pendingPanelMutations.ts");
+    const key = crypto.randomUUID();
+    fetchMock.mockRejectedValueOnce(new TypeError("Lost response"))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    await expect(api.deletePanelSetup(savedId, key, revision)).rejects.toThrow(/network/i);
+    const [pending] = await journal.listPendingMutations();
+    expect(pending).toEqual({ operationId: key, panelId: savedId, method: "DELETE", precondition: `"${revision}"`, request: null });
+    expect(await api.replayPendingDelete(pending)).toBe(204);
+    for (const [url, init] of fetchMock.mock.calls) {
+      expect(url).toBe(`/api/v1/panel-setups/${savedId}`);
+      expect(init?.method).toBe("DELETE");
+      expect(new Headers(init?.headers).get("Idempotency-Key")).toBe(key);
+      expect(new Headers(init?.headers).get("If-Match")).toBe(`"${revision}"`);
+      expect(init?.body).toBeUndefined();
+    }
+  });
+
+  it.each([404, 412] as const)("returns delete conflict status %i for reconciliation", async (status) => {
+    const api = await import("../../src/services/panelSetupApi.ts");
+    fetchMock.mockResolvedValue(new Response(null, { status }));
+    expect(await api.deletePanelSetup(savedId, crypto.randomUUID(), revision)).toBe(status);
+  });
+
+  it("does not send a deletion when the local journal cannot be written", async () => {
+    const api = await import("../../src/services/panelSetupApi.ts");
+    const spy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("storage unavailable"); });
+    try {
+      await expect(api.deletePanelSetup(savedId, crypto.randomUUID(), revision)).rejects.toThrow("storage unavailable");
+      expect(fetchMock).not.toHaveBeenCalled();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it("uses the same-origin endpoint and rejects a 404 instead of treating it as first use", async () => {
     const api: CollectionPanelSetupApi = await import(apiModulePath);
     fetchMock.mockResolvedValue(Response.json({ title: "Not found" }, { status: 404 }));

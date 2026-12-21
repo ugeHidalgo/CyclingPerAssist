@@ -2,10 +2,12 @@ import { useEffect, useReducer, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { parseFitActivity } from "../../adapters/fitActivity.ts";
 import { DataPanel } from "./DataPanel.tsx";
+import { DeletePanelDialog } from "./DeletePanelDialog.tsx";
+import { ConflictResolutionDialog } from "./ConflictResolutionDialog.tsx";
 import { ImportError } from "../ImportError.tsx";
 import { GenericDataChart } from "../GenericDataChart.tsx";
 import { SaveConfirmation } from "../SaveConfirmation.tsx";
-import { getPanelSetups, savePanelSetup, PanelSetupApiError } from "../../services/panelSetupApi.ts";
+import { deletePanelSetup, getPanelSetups, parsePanelMetadata, replayPendingDelete, replayPendingSave, savePanelSetup, PanelSetupApiError, type VersionedPanelSetup } from "../../services/panelSetupApi.ts";
 import {
   canCheckActivityReadPermission,
   canRequestActivityReadPermission,
@@ -16,6 +18,7 @@ import {
   type RequestableActivityFileHandle,
 } from "../../storage/activityFileHandles.ts";
 import { removePendingMutation } from "../../storage/pendingPanelMutations.ts";
+import type { PendingMutation } from "../../storage/pendingPanelMutations.ts";
 import type { ActivityWarning, AxisSelection, AxisWarning, ChartPoint, SelectedActivity } from "../../domain/activity.ts";
 import { HORIZONTAL_AXIS_FIELDS, VERTICAL_AXIS_FIELDS } from "../../domain/axisFields.ts";
 import { ActivityImportError } from "../../domain/importError.ts";
@@ -82,11 +85,24 @@ interface PanelControllerProps {
   onTitleChange: (id: string, title: string) => void;
   selected: boolean;
   onSelect: () => void;
+  onRemove: () => void;
+  onFocusWorkspace: () => void;
+  onRecreate: (setup: PanelSetup) => void;
+  onAcceptRemote: (remote: VersionedPanelSetup) => void;
+  onDeleteDialogChange: (open: boolean) => void;
+  pendingDeletion: {
+    operation: PendingMutation; deleteResult?: 204 | 404 | 412; remote?: VersionedPanelSetup | null;
+  } | null;
+  pendingSaveRecovery: {
+    operation: PendingMutation; conflict?: boolean; remote?: VersionedPanelSetup | null;
+  } | null;
+  onOperationResolved: (operationId: string) => void;
   mutationsBlocked: boolean;
 }
 
 export function PanelController({
-  panel, dataAreaRef, onDirtyChange, onPickerActiveChange, onTitleChange, selected, onSelect, mutationsBlocked,
+  panel, dataAreaRef, onDirtyChange, onPickerActiveChange, onTitleChange, selected, onSelect,
+  onRemove, onFocusWorkspace, onRecreate, onAcceptRemote, onDeleteDialogChange, pendingDeletion, pendingSaveRecovery, onOperationResolved, mutationsBlocked,
 }: PanelControllerProps) {
   const [state, dispatch] = useReducer(
     transitionImportState,
@@ -115,6 +131,19 @@ export function PanelController({
   const [revision, setRevision] = useState(panel.revision);
   const [savePrompt, setSavePrompt] = useState<PanelSetup | null>(null);
   const [saving, setSaving] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [conflict, setConflict] = useState<{ operationId: string; remote: VersionedPanelSetup | null } | null>(
+    pendingDeletion?.deleteResult !== undefined
+      ? { operationId: pendingDeletion.operation.operationId, remote: pendingDeletion.remote ?? null }
+      : pendingSaveRecovery?.conflict
+        ? { operationId: pendingSaveRecovery.operation.operationId, remote: pendingSaveRecovery.remote ?? null }
+      : null,
+  );
+  const [conflictOpen, setConflictOpen] = useState(false);
+  const [resolvingConflict, setResolvingConflict] = useState(false);
+  const [conflictError, setConflictError] = useState<string | null>(null);
   const [operationError, setOperationError] = useState<{
     error: Error; title: string; message: string;
   } | null>(null);
@@ -128,7 +157,25 @@ export function PanelController({
   const successfulSource = useRef<PanelSourceState>({ status: "none" });
   const returnFocus = useRef<HTMLElement | null>(null);
   const retryAxisSelection = useRef<AxisSelection | null>(null);
-  const pendingSave = useRef<{ operationId: string; revision: string | null; snapshot: PanelSetup } | null>(null);
+  const pendingSave = useRef<{ operationId: string; revision: string | null; snapshot: PanelSetup; entry?: PendingMutation } | null>(
+    pendingSaveRecovery ? {
+      operationId: pendingSaveRecovery.operation.operationId,
+      revision: pendingSaveRecovery.operation.precondition === "*" ? null : pendingSaveRecovery.operation.precondition.slice(1, -1),
+      snapshot: panel.current,
+      entry: pendingSaveRecovery.operation,
+    } : null,
+  );
+  const pendingDelete = useRef<{
+    operationId: string; revision: string; result: 204 | 404 | 412 | null; snapshot: PanelSetup; saveSnapshot: boolean; baseline?: PanelSetup; entry?: PendingMutation;
+  } | null>(pendingDeletion ? {
+    operationId: pendingDeletion.operation.operationId,
+    revision: pendingDeletion.operation.precondition.slice(1, -1),
+    result: pendingDeletion.deleteResult ?? null,
+    snapshot: panel.current,
+    saveSnapshot: pendingDeletion.operation.localSnapshot !== undefined,
+    baseline: pendingDeletion.operation.localBaseline ? parsePanelMetadata(pendingDeletion.operation.localBaseline) : undefined,
+    entry: pendingDeletion.operation,
+  } : null);
 
   function reportOperationError(title: string, cause: unknown, fallback: string) {
     setOperationError({
@@ -551,6 +598,16 @@ export function PanelController({
   function handleSave() {
     returnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     if (mutationsBlocked) {
+      reportOperationError("Pending operations require recovery", new Error("Multiple unresolved panel operations"),
+        "Reload to recover pending operations before changing this panel.");
+      return;
+    }
+    if (conflict) {
+      setConflictOpen(true);
+      onDeleteDialogChange(true);
+      return;
+    }
+    if (pendingDelete.current !== null) {
       reportOperationError("Pending operation requires recovery", new Error("Unresolved panel operation"),
         "Reload to retry the existing operation before saving this panel.");
       return;
@@ -567,6 +624,128 @@ export function PanelController({
       setTitleEditing(false);
     }
     setSavePrompt(snapshot);
+  }
+
+  function closeDeleteDialog() {
+    setDeleteOpen(false);
+    onDeleteDialogChange(false);
+    const target = returnFocus.current;
+    returnFocus.current = null;
+    window.setTimeout(() => {
+      if (target?.isConnected) target.focus();
+      else onFocusWorkspace();
+    }, 0);
+  }
+
+  function handleDelete() {
+    returnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    if (mutationsBlocked) {
+      reportOperationError("Pending operations require recovery", new Error("Multiple unresolved panel operations"),
+        "Reload to recover pending operations before changing this panel.");
+      return;
+    }
+    if (conflict) {
+      setConflictOpen(true);
+      onDeleteDialogChange(true);
+      return;
+    }
+    if (saving || savePrompt || pendingSave.current) {
+      reportOperationError("Pending operation requires recovery", new Error("Unresolved panel operation"),
+        "Resolve the pending operation before deleting this panel.");
+      return;
+    }
+    setDeleteError(null);
+    setDeleteOpen(true);
+    onDeleteDialogChange(true);
+  }
+
+  async function confirmDelete() {
+    if (deleting) return;
+    if (revision === null && pendingDelete.current === null) {
+      closeDeleteDialog();
+      onRemove();
+      return;
+    }
+    const operation = pendingDelete.current ?? {
+      operationId: crypto.randomUUID(), revision: revision!, result: null, snapshot: currentSetup, saveSnapshot: true,
+      baseline: lastConfirmed ?? undefined,
+    };
+    pendingDelete.current = operation;
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      const result = operation.result ?? await (operation.entry
+        ? replayPendingDelete(operation.entry)
+        : deletePanelSetup(panel.id, operation.operationId, operation.revision,
+          operation.saveSnapshot ? operation.snapshot : undefined, operation.baseline));
+      operation.result = result;
+      const collection = await getPanelSetups();
+      const remote = collection.panels.find((item) => item.id === panel.id);
+      if (result !== 204 || remote) {
+        setDeleteOpen(false);
+        setConflict({ operationId: operation.operationId, remote: remote ?? null });
+        setConflictOpen(true);
+        return;
+      }
+      await removePendingMutation(operation.operationId);
+      onOperationResolved(operation.operationId);
+      pendingDelete.current = null;
+      closeDeleteDialog();
+      onRemove();
+    } catch (cause) {
+      if (cause instanceof PanelSetupApiError && (cause.status === 400 || cause.status === 409)) {
+        try {
+          await removePendingMutation(operation.operationId);
+          onOperationResolved(operation.operationId);
+          pendingDelete.current = null;
+          setDeleteError("The deletion was rejected. Close this dialog and confirm again to retry.");
+        } catch (journalError) {
+          setDeleteError(journalError instanceof Error ? journalError.message : "The pending operation could not be cleared.");
+        }
+      } else {
+        setDeleteError(cause instanceof Error
+          ? `Deletion could not be confirmed. Retry the same operation. ${cause.message}`
+          : "Deletion could not be confirmed. Retry the same operation.");
+      }
+    } finally {
+      setDeleting(false);
+    }
+  }
+
+  async function resolveConflict(keep: boolean) {
+    if (!conflict || resolvingConflict) return;
+    setResolvingConflict(true);
+    setConflictError(null);
+    try {
+      await removePendingMutation(conflict.operationId);
+      onOperationResolved(conflict.operationId);
+      pendingDelete.current = null;
+      pendingSave.current = null;
+      setConflict(null);
+      setConflictOpen(false);
+      onDeleteDialogChange(false);
+      if (keep && conflict.remote) {
+        setLastConfirmed(conflict.remote);
+        setRevision(conflict.remote.revision);
+      } else if (keep) {
+        setLastConfirmed(null);
+        setRevision(null);
+        onRecreate(currentSetup);
+      } else if (conflict.remote) {
+        onAcceptRemote(conflict.remote);
+      } else {
+        onRemove();
+      }
+      const target = returnFocus.current;
+      window.setTimeout(() => {
+        if (target?.isConnected) target.focus();
+        else onFocusWorkspace();
+      }, 0);
+    } catch (cause) {
+      setConflictError(cause instanceof Error ? cause.message : "The conflict could not be resolved.");
+    } finally {
+      setResolvingConflict(false);
+    }
   }
 
   async function confirmSave() {
@@ -591,19 +770,43 @@ export function PanelController({
       }
       const operation = pendingSave.current ?? { operationId: crypto.randomUUID(), revision, snapshot };
       pendingSave.current = operation;
-      const result = await savePanelSetup(panel.id, operation.snapshot, operation);
+      const result = await (operation.entry
+        ? replayPendingSave(operation.entry)
+        : savePanelSetup(panel.id, operation.snapshot, operation));
       const collection = await getPanelSetups();
       const committed = collection.panels.find((item) => item.id === panel.id);
       if (!committed || committed.revision !== result.revision ||
-          isPanelSetupDirty(committed, operation.snapshot))
-        throw new Error("The saved panel changed before it could be reconciled.");
+          isPanelSetupDirty(committed, operation.snapshot)) {
+        setSavePrompt(null);
+        setConflict({ operationId: operation.operationId, remote: committed ?? null });
+        setConflictOpen(true);
+        onDeleteDialogChange(true);
+        return;
+      }
       await removePendingMutation(operation.operationId);
+      onOperationResolved(operation.operationId);
       setLastConfirmed(committed);
       setRevision(committed.revision);
       pendingSave.current = null;
       setSavePrompt(null);
     } catch (cause) {
       setSavePrompt(null);
+      if (cause instanceof PanelSetupApiError && cause.status === 412 && pendingSave.current) {
+        try {
+          const collection = await getPanelSetups();
+          setConflict({
+            operationId: pendingSave.current.operationId,
+            remote: collection.panels.find((item) => item.id === panel.id) ?? null,
+          });
+          setConflictOpen(true);
+          onDeleteDialogChange(true);
+          return;
+        } catch (readError) {
+          reportOperationError("Panel conflict could not be loaded", readError,
+            "The current server state could not be loaded. Choose Save to retry the same operation.");
+          return;
+        }
+      }
       setOperationError({
         title: "Panel setup could not be saved",
         error: cause instanceof Error ? cause : new Error("Save could not be confirmed.", { cause }),
@@ -626,6 +829,8 @@ export function PanelController({
             setup={panelSetup}
             selected={selected}
             onSelect={onSelect}
+            label={panel.label}
+            onDelete={handleDelete}
             dataAreaRef={dataAreaRef}
             onGeometryChange={(geometry) =>
               setPanelSetup((current) => ({
@@ -694,6 +899,19 @@ export function PanelController({
       {restoringActivity && <p className="activity-screen__setup-loading" role="status">Restoring saved activity...</p>}
       {axisRefreshing && <p className="activity-screen__setup-loading" role="status">Refreshing chart...</p>}
       {savePrompt && <SaveConfirmation busy={saving} onConfirm={() => void confirmSave()} onDecline={() => setSavePrompt(null)} />}
+      {deleteOpen && (
+        <DeletePanelDialog label={panel.label} dirty={dirty} busy={deleting} error={deleteError}
+          onConfirm={() => void confirmDelete()} onClose={closeDeleteDialog} />
+      )}
+      {conflictOpen && conflict && (
+        <ConflictResolutionDialog dirty={dirty} busy={resolvingConflict} error={conflictError}
+          onKeep={() => void resolveConflict(true)} onAccept={() => void resolveConflict(false)}
+          onClose={() => {
+            setConflictOpen(false);
+            onDeleteDialogChange(false);
+            if (returnFocus.current?.isConnected) window.setTimeout(() => returnFocus.current?.focus(), 0);
+          }} />
+      )}
       {operationError && (
         <ImportError
           error={operationError.error}

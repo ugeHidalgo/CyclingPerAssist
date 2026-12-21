@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Microsoft.AspNetCore.Diagnostics;
+using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
 namespace CyclingPerformanceAssistant.Api.Middleware;
@@ -11,7 +12,8 @@ public sealed class ApiExceptionHandler(ILogger<ApiExceptionHandler> logger, IPr
         var status = exception switch
         {
             JsonException or BadHttpRequestException => StatusCodes.Status400BadRequest,
-            NpgsqlException or InvalidOperationException { InnerException: NpgsqlException } =>
+            NpgsqlException or InvalidOperationException { InnerException: NpgsqlException }
+                or DbUpdateException { InnerException: NpgsqlException } =>
                 StatusCodes.Status503ServiceUnavailable,
             _ => StatusCodes.Status500InternalServerError
         };

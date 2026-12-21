@@ -186,6 +186,7 @@ input {
   display: grid;
   place-items: center;
   height: 25px;
+  padding: 0 25px;
   overflow: hidden;
   color: var(--color-text);
   background: var(--color-background);
@@ -229,6 +230,29 @@ input {
 
 .data-panel__title-input:focus {
   outline-offset: -2px;
+}
+
+.data-panel__delete {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: grid;
+  place-items: center;
+  width: 25px;
+  height: 25px;
+  padding: 0;
+  border: 0;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+
+.data-panel__title--selected + .data-panel__delete {
+  color: #ffffff;
+}
+
+.data-panel__delete:focus {
+  outline-offset: -3px;
 }
 
 .data-panel__chart {

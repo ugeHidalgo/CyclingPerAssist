@@ -6,6 +6,8 @@ interface PendingMutation {
   method: "PUT" | "DELETE";
   precondition: string;
   request: Record<string, unknown> | null;
+  localSnapshot?: Record<string, unknown>;
+  localBaseline?: Record<string, unknown>;
 }
 
 interface PendingMutationStore {
@@ -78,5 +80,18 @@ describe("pending panel mutation journal (T005)", () => {
     vi.stubGlobal("indexedDB", { open: unavailable });
     await expect(journal.storePendingMutation(first)).rejects.toThrow("Storage unavailable");
     await expect(journal.listPendingMutations()).rejects.toThrow("Storage unavailable");
+  });
+
+  it("allows metadata-only deletion recovery snapshots and rejects private fields or paths", async () => {
+    const journal = await store();
+    const metadata = first.request!;
+    const deletion = { ...second, localSnapshot: metadata, localBaseline: { ...metadata, title: "Baseline" } };
+    await journal.storePendingMutation(deletion);
+    expect(await journal.listPendingMutations()).toEqual([deletion]);
+    await expect(journal.storePendingMutation({ ...deletion, localSnapshot: { ...metadata, activityBytes: "secret" } }))
+      .rejects.toThrow("Invalid pending panel metadata");
+    await expect(journal.storePendingMutation({ ...deletion, localBaseline: {
+      ...metadata, source: { fileName: "/private/ride.fit", handleId: null },
+    } })).rejects.toThrow("Invalid pending panel source");
   });
 });

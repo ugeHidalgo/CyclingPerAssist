@@ -14,6 +14,8 @@ interface DataPanelProps {
   setup: PanelSetup;
   selected: boolean;
   onSelect: () => void;
+  label: string;
+  onDelete: () => void;
   dataAreaRef: RefObject<HTMLDivElement | null>;
   onGeometryChange: (setup: PanelSetup) => void;
   selectedFileName: string | null;
@@ -41,6 +43,8 @@ export function DataPanel({
   setup,
   selected,
   onSelect,
+  label,
+  onDelete,
   dataAreaRef,
   onGeometryChange,
   selectedFileName,
@@ -94,6 +98,7 @@ export function DataPanel({
 
   function handlePointerDown(event: PointerEvent<HTMLElement>) {
     if (!(event.target instanceof Node) || !event.currentTarget.contains(event.target)) return;
+    if (event.target instanceof Element && event.target.closest(".data-panel__delete")) return;
     if (!event.isPrimary || event.button !== 0 || !dataAreaRef.current) return;
     const direction = resizeDirection(event);
     const target = event.target;
@@ -147,11 +152,12 @@ export function DataPanel({
       className="data-panel"
       aria-label="Data Panel"
       onFocusCapture={(event) => {
-        if (event.currentTarget.contains(event.target)) onSelect();
+        if (event.currentTarget.contains(event.target) && !event.target.closest(".data-panel__delete")) onSelect();
       }}
       onPointerDown={handlePointerDown}
       onPointerDownCapture={(event) => {
-        if (event.isPrimary && event.button === 0 && event.currentTarget.contains(event.target as Node)) onSelect();
+        if (event.isPrimary && event.button === 0 && event.target instanceof Element &&
+            !event.target.closest(".data-panel__delete") && event.currentTarget.contains(event.target)) onSelect();
       }}
       onPointerMove={handlePointerMove}
       onPointerUp={(event) => {
@@ -186,6 +192,12 @@ export function DataPanel({
         onChange={onTitleChange}
         onFinishEditing={onTitleFinishEditing}
       />
+      <button type="button" className="data-panel__delete" aria-label={`Delete ${label}`}
+        onClick={onDelete}>
+        <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16">
+          <path d="M3 3l10 10M13 3L3 13" fill="none" stroke="currentColor" strokeWidth="2" />
+        </svg>
+      </button>
       <div className="data-panel__chart">{chart}</div>
       <OptionsPanel
         selectedFileName={selectedFileName}

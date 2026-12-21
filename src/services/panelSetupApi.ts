@@ -153,9 +153,36 @@ export async function replayPendingSave(entry: PendingMutation): Promise<{ revis
   return { revision };
 }
 
-export async function savePanelSetup(
-  id: string, setup: PanelSetup, operation: { operationId: string; revision: string | null },
-): Promise<{ revision: string }> {
+export async function replayPendingDelete(entry: PendingMutation): Promise<204 | 404 | 412> {
+  if (entry.method !== "DELETE" || entry.request !== null || entry.precondition === "*")
+    throw new PanelSetupApiError("A pending deletion is required.");
+  await storePendingMutation(entry);
+  const response = await request({
+    method: "DELETE",
+    headers: { "Idempotency-Key": entry.operationId, "If-Match": entry.precondition },
+  }, `${collectionEndpoint}/${entry.panelId}`);
+  if (response.status === 204 || response.status === 404 || response.status === 412) return response.status;
+  if (!response.ok) {
+    await checkResponse(response);
+    throw new PanelSetupApiError("The panel deletion failed.", response.status);
+  }
+  throw new PanelSetupApiError("The server returned an invalid deletion result.", response.status);
+}
+
+export async function deletePanelSetup(
+  id: string, operationId: string, revision: string, snapshot?: PanelSetup, baseline?: PanelSetup,
+): Promise<204 | 404 | 412> {
+  if (!uuid.test(id) || !uuid.test(operationId) || !uuid.test(revision))
+    throw new PanelSetupApiError("A valid panel ID, operation ID and revision are required.");
+  const entry: PendingMutation = {
+    operationId, panelId: id, method: "DELETE", precondition: `"${revision}"`, request: null,
+  };
+  if (snapshot) entry.localSnapshot = serializePanelMetadata(snapshot);
+  if (baseline) entry.localBaseline = serializePanelMetadata(baseline);
+  return replayPendingDelete(entry);
+}
+
+export function serializePanelMetadata(setup: PanelSetup): Record<string, unknown> {
   if (setup.source.fileName === null && setup.source.handleId !== null) {
     throw new PanelSetupApiError("A filename is required for a stored source handle.");
   }
@@ -169,6 +196,13 @@ export async function savePanelSetup(
     },
   };
   parsePanelMetadata(metadata);
+  return metadata;
+}
+
+export async function savePanelSetup(
+  id: string, setup: PanelSetup, operation: { operationId: string; revision: string | null },
+): Promise<{ revision: string }> {
+  const metadata = serializePanelMetadata(setup);
   if (!uuid.test(id) || !uuid.test(operation.operationId) ||
       (operation.revision !== null && !uuid.test(operation.revision)))
     throw new PanelSetupApiError("A valid panel ID, operation ID and revision are required.");

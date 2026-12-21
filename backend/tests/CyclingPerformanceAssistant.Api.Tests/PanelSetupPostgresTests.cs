@@ -12,6 +12,102 @@ namespace CyclingPerformanceAssistant.Api.Tests;
 [Collection(PanelSetupPostgresCollection.Name)]
 public sealed class PanelSetupPostgresTests(PanelSetupPostgresFixture postgres)
 {
+    [Fact]
+    public async Task DeleteCreatesMinimalTombstoneAndPreventsDelayedMutations()
+    {
+        await using var host = await postgres.CreateHostAsync();
+        using var client = host.CreateClient();
+        var id = Guid.NewGuid();
+        var saveKey = Guid.NewGuid();
+        var body = PanelSetupApiTests.ValidWrite("Private setup title");
+        var revision = await PanelSetupApiTests.ReadRevisionAsync(
+            await PanelSetupApiTests.SaveCollectionAsync(client, id, saveKey, body));
+        var deleteKey = Guid.NewGuid();
+        Assert.Equal(HttpStatusCode.NoContent,
+            (await PanelSetupApiTests.DeleteCollectionAsync(client, id, deleteKey, revision)).StatusCode);
+        Assert.Equal(HttpStatusCode.PreconditionFailed,
+            (await PanelSetupApiTests.SaveCollectionAsync(client, id, Guid.NewGuid(), body, revision)).StatusCode);
+        Assert.Equal(revision, await PanelSetupApiTests.ReadRevisionAsync(
+            await PanelSetupApiTests.SaveCollectionAsync(client, id, saveKey, body)));
+        var collection = await PanelSetupApiTests.ReadCollectionAsync(client);
+        Assert.True(collection.GetProperty("initialized").GetBoolean());
+        Assert.Empty(collection.GetProperty("panels").EnumerateArray());
+        await using (var restartedHost = new PanelSetupTestHost(host.ConnectionString,
+            new NpgsqlConnectionStringBuilder(host.ConnectionString).Database!, host.ConnectionString))
+        using (var restarted = restartedHost.CreateClient())
+        {
+            var afterRestart = await PanelSetupApiTests.ReadCollectionAsync(restarted);
+            Assert.True(afterRestart.GetProperty("initialized").GetBoolean());
+            Assert.Empty(afterRestart.GetProperty("panels").EnumerateArray());
+            Assert.Equal(HttpStatusCode.NoContent,
+                (await PanelSetupApiTests.DeleteCollectionAsync(restarted, id, deleteKey, revision)).StatusCode);
+        }
+        await using var connection = new NpgsqlConnection(host.ConnectionString);
+        await connection.OpenAsync();
+        await using var command = new NpgsqlCommand(
+            "SELECT row_to_json(t)::text FROM panel_tombstones t UNION ALL SELECT row_to_json(r)::text FROM mutation_receipts r", connection);
+        await using var reader = await command.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+            Assert.DoesNotContain("Private setup title", reader.GetString(0));
+            Assert.DoesNotContain("authorized-activity.fit", reader.GetString(0));
+        }
+    }
+
+    [Fact]
+    public async Task AbsentDeleteReplayDoesNotDeleteLaterCreatedPanel()
+    {
+        await using var host = await postgres.CreateHostAsync();
+        using var client = host.CreateClient();
+        var id = Guid.NewGuid();
+        var key = Guid.NewGuid();
+        var revision = Guid.NewGuid();
+        Assert.Equal(HttpStatusCode.NotFound, (await PanelSetupApiTests.DeleteCollectionAsync(client, id, key, revision)).StatusCode);
+        await PanelSetupApiTests.ReadRevisionAsync(await PanelSetupApiTests.SaveCollectionAsync(
+            client, id, Guid.NewGuid(), PanelSetupApiTests.ValidWrite()));
+        Assert.Equal(HttpStatusCode.NotFound, (await PanelSetupApiTests.DeleteCollectionAsync(client, id, key, revision)).StatusCode);
+        Assert.Single((await PanelSetupApiTests.ReadCollectionAsync(client)).GetProperty("panels").EnumerateArray());
+    }
+
+    [Fact]
+    public async Task RacingDeleteAndUpdateHaveExactlyOneWinner()
+    {
+        await using var host = await postgres.CreateHostAsync();
+        using var client = host.CreateClient();
+        var id = Guid.NewGuid();
+        var revision = await PanelSetupApiTests.ReadRevisionAsync(await PanelSetupApiTests.SaveCollectionAsync(
+            client, id, Guid.NewGuid(), PanelSetupApiTests.ValidWrite()));
+        var delete = PanelSetupApiTests.DeleteCollectionAsync(client, id, Guid.NewGuid(), revision);
+        var save = PanelSetupApiTests.SaveCollectionAsync(client, id, Guid.NewGuid(),
+            PanelSetupApiTests.ValidWrite("Concurrent"), revision);
+        var responses = await Task.WhenAll(delete, save);
+        Assert.Single(responses, response => response.StatusCode == HttpStatusCode.NoContent);
+        Assert.Single(responses, response => response.StatusCode == HttpStatusCode.PreconditionFailed);
+    }
+
+    [Fact]
+    public async Task FailedDeleteRollsBackAndCanBeRetried()
+    {
+        await using var host = await postgres.CreateHostAsync();
+        using var client = host.CreateClient();
+        var id = Guid.NewGuid();
+        var revision = await PanelSetupApiTests.ReadRevisionAsync(await PanelSetupApiTests.SaveCollectionAsync(
+            client, id, Guid.NewGuid(), PanelSetupApiTests.ValidWrite()));
+        await using var connection = new NpgsqlConnection(host.ConnectionString);
+        await connection.OpenAsync();
+        await using (var setup = new NpgsqlCommand(
+            "ALTER TABLE panel_tombstones ADD CONSTRAINT reject_deletion CHECK (false) NOT VALID", connection))
+            await setup.ExecuteNonQueryAsync();
+        var key = Guid.NewGuid();
+        Assert.Equal(HttpStatusCode.ServiceUnavailable,
+            (await PanelSetupApiTests.DeleteCollectionAsync(client, id, key, revision)).StatusCode);
+        Assert.Single((await PanelSetupApiTests.ReadCollectionAsync(client)).GetProperty("panels").EnumerateArray());
+        await using (var cleanup = new NpgsqlCommand("ALTER TABLE panel_tombstones DROP CONSTRAINT reject_deletion", connection))
+            await cleanup.ExecuteNonQueryAsync();
+        Assert.Equal(HttpStatusCode.NoContent,
+            (await PanelSetupApiTests.DeleteCollectionAsync(client, id, key, revision)).StatusCode);
+    }
+
     private static async Task<string> SetupTableAsync(NpgsqlConnection connection)
     {
         await using var command = new NpgsqlCommand(

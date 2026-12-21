@@ -51,7 +51,6 @@ export interface LivePanel {
 export function createLivePanel(
   id: string, label: string, current: PanelSetup, baseline: PanelSetup | null, revision: string | null,
 ): LivePanel {
-  if (revision !== null && baseline === null) throw new Error("A saved panel requires a baseline.");
   return { id, label, current, baseline, revision, persisted: revision !== null };
 }
 
