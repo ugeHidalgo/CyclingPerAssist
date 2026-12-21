@@ -196,6 +196,11 @@ input {
   background: #ffffff;
 }
 
+.data-panel__title--selected {
+  color: #ffffff;
+  background: #454545;
+}
+
 .data-panel__title:not(.data-panel__title--editing) {
   user-select: none;
 }
@@ -467,6 +472,44 @@ input {
   place-items: center;
   padding: var(--space-3);
   background-color: rgb(0 0 0 / 45%);
+}
+
+.panel-list-backdrop {
+  position: fixed;
+  z-index: 1000;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: var(--space-3);
+  background: rgb(0 0 0 / 45%);
+}
+
+.panel-list-dialog {
+  width: min(100%, 32rem);
+  max-height: calc(100vh - 2 * var(--space-3));
+  overflow-y: auto;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-surface);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-surface);
+}
+
+.panel-list-dialog h2 {
+  margin: 0 0 var(--space-3);
+  font-size: 1.25rem;
+}
+
+.panel-list-dialog__list {
+  display: grid;
+  gap: var(--space-1);
+  padding: 0;
+  list-style: none;
+}
+
+.panel-list-dialog__list button {
+  width: 100%;
+  text-align: left;
 }
 
 .import-error-dialog,

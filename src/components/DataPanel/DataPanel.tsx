@@ -12,6 +12,8 @@ import { TitlePanel } from "./TitlePanel.tsx";
 
 interface DataPanelProps {
   setup: PanelSetup;
+  selected: boolean;
+  onSelect: () => void;
   dataAreaRef: RefObject<HTMLDivElement | null>;
   onGeometryChange: (setup: PanelSetup) => void;
   selectedFileName: string | null;
@@ -37,6 +39,8 @@ interface DataPanelProps {
 
 export function DataPanel({
   setup,
+  selected,
+  onSelect,
   dataAreaRef,
   onGeometryChange,
   selectedFileName,
@@ -142,7 +146,13 @@ export function DataPanel({
     <section
       className="data-panel"
       aria-label="Data Panel"
+      onFocusCapture={(event) => {
+        if (event.currentTarget.contains(event.target)) onSelect();
+      }}
       onPointerDown={handlePointerDown}
+      onPointerDownCapture={(event) => {
+        if (event.isPrimary && event.button === 0 && event.currentTarget.contains(event.target as Node)) onSelect();
+      }}
       onPointerMove={handlePointerMove}
       onPointerUp={(event) => {
         if (interaction.current?.pointerId === event.pointerId) {
@@ -171,6 +181,7 @@ export function DataPanel({
     >
       <TitlePanel
         title={title}
+        selected={selected}
         editing={titleEditing}
         onChange={onTitleChange}
         onFinishEditing={onTitleFinishEditing}

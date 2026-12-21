@@ -6,16 +6,28 @@ interface AreaDataTitleProps {
   onToggleGrid: () => void;
   onOpenAbout: () => void;
   onAddPanel: () => void;
+  onOpenPanelList: () => void;
+  onBringFront: () => void;
+  onSendBack: () => void;
+  hasSelection: boolean;
 }
 
-export function AreaDataTitle({ gridVisible, onToggleGrid, onOpenAbout, onAddPanel }: AreaDataTitleProps) {
+export function AreaDataTitle({
+  gridVisible, onToggleGrid, onOpenAbout, onAddPanel,
+  onOpenPanelList, onBringFront, onSendBack, hasSelection,
+}: AreaDataTitleProps) {
   const [open, setOpen] = useState<number | null>(null);
   const [active, setActive] = useState(0);
   const [direction, setDirection] = useState<"first" | "last">("first");
   const refs = useRef<Array<HTMLButtonElement | null>>([]);
   const menus = [
     { label: "Cycling Performance", items: [{ label: "About Cycling Performance Assistant", onSelect: onOpenAbout }] },
-    { label: "Data Panel", items: [{ label: "Add", onSelect: onAddPanel }] },
+    { label: "Data Panel", items: [
+      { label: "Add", onSelect: onAddPanel },
+      { label: "Data Panels", onSelect: onOpenPanelList },
+      { label: "Bring Front", onSelect: onBringFront, disabled: !hasSelection },
+      { label: "Send Back", onSelect: onSendBack, disabled: !hasSelection },
+    ] },
     { label: "View", items: [{ label: "Data Area Grid", checked: gridVisible, onSelect: onToggleGrid }] },
   ];
 

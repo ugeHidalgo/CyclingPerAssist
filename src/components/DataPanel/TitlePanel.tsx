@@ -6,6 +6,7 @@ import {
 
 interface TitlePanelProps {
   title: string;
+  selected: boolean;
   editing: boolean;
   onChange: (title: string) => void;
   onFinishEditing: () => void;
@@ -13,6 +14,7 @@ interface TitlePanelProps {
 
 export function TitlePanel({
   title,
+  selected,
   editing,
   onChange,
   onFinishEditing,
@@ -28,6 +30,7 @@ export function TitlePanel({
     <header
       className={[
         "data-panel__title",
+        selected ? "data-panel__title--selected" : "",
         editing ? "data-panel__title--editing" : "",
       ].filter(Boolean).join(" ")}
     >

@@ -166,9 +166,8 @@ describe("activity loading screen", () => {
       name: "Data panel title",
     });
     expect(titleInput).toHaveFocus();
-    expect(getComputedStyle(titleInput.closest("header")!).backgroundColor).toBe(
-      "rgb(255, 255, 255)",
-    );
+    expect(titleInput.closest("header")).toHaveClass("data-panel__title--selected");
+    expect(getComputedStyle(titleInput).backgroundColor).toBe("rgb(255, 255, 255)");
     await user.clear(titleInput);
     await user.type(titleInput, "a".repeat(220));
     await user.tab();
