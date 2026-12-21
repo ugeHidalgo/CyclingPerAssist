@@ -79,10 +79,15 @@ interface PanelControllerProps {
   dataAreaRef: RefObject<HTMLDivElement | null>;
   onDirtyChange: (id: string, dirty: boolean) => void;
   onPickerActiveChange: (id: string, active: boolean) => void;
+  onTitleChange: (id: string, title: string) => void;
+  selected: boolean;
+  onSelect: () => void;
   mutationsBlocked: boolean;
 }
 
-export function PanelController({ panel, dataAreaRef, onDirtyChange, onPickerActiveChange, mutationsBlocked }: PanelControllerProps) {
+export function PanelController({
+  panel, dataAreaRef, onDirtyChange, onPickerActiveChange, onTitleChange, selected, onSelect, mutationsBlocked,
+}: PanelControllerProps) {
   const [state, dispatch] = useReducer(
     transitionImportState,
     initialImportState,
@@ -284,6 +289,9 @@ export function PanelController({ panel, dataAreaRef, onDirtyChange, onPickerAct
   useEffect(() => {
     onDirtyChange(panel.id, dirty);
   }, [dirty, onDirtyChange, panel.id]);
+  useEffect(() => {
+    onTitleChange(panel.id, currentSetup.title);
+  }, [currentSetup.title, onTitleChange, panel.id]);
   useEffect(() => {
     onPickerActiveChange(panel.id, filePickerState !== "closed");
     return () => onPickerActiveChange(panel.id, false);
@@ -616,6 +624,8 @@ export function PanelController({ panel, dataAreaRef, onDirtyChange, onPickerAct
       >
           <DataPanel
             setup={panelSetup}
+            selected={selected}
+            onSelect={onSelect}
             dataAreaRef={dataAreaRef}
             onGeometryChange={(geometry) =>
               setPanelSetup((current) => ({

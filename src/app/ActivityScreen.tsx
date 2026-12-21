@@ -3,8 +3,9 @@ import { AboutDialog } from "../components/AboutDialog.tsx";
 import { AreaDataTitle } from "../components/AreaDataTitle.tsx";
 import { ImportError } from "../components/ImportError.tsx";
 import { PanelController } from "../components/DataPanel/PanelController.tsx";
+import { PanelListDialog } from "../components/DataPanel/PanelListDialog.tsx";
 import { createAddedPanelSetup, createDefaultPanelSetup, createLivePanel, isPanelSetupDirty } from "../domain/panelSetup.ts";
-import { addPanel, createWorkspace, restoreWorkspace, type Workspace } from "../domain/workspaceState.ts";
+import { addPanel, bringFront, createWorkspace, restoreWorkspace, selectPanel, selectPanelFromList, sendBack, type Workspace } from "../domain/workspaceState.ts";
 import { getPanelSetups, parsePanelMetadata, replayPendingSave } from "../services/panelSetupApi.ts";
 import { listPendingMutations, removePendingMutation, type PendingMutation } from "../storage/pendingPanelMutations.ts";
 
@@ -71,12 +72,15 @@ async function loadWorkspace(): Promise<LoadedWorkspace> {
 export function ActivityScreen() {
   const dataAreaRef = useRef<HTMLDivElement>(null);
   const aboutFocus = useRef<HTMLElement | null>(null);
+  const panelListFocus = useRef<HTMLElement | null>(null);
   const [loaded, setLoaded] = useState<LoadedWorkspace | null>(null);
   const [loadError, setLoadError] = useState<Error | null>(null);
   const [loadErrorVisible, setLoadErrorVisible] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [gridVisible, setGridVisible] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
+  const [panelListOpen, setPanelListOpen] = useState(false);
+  const [panelTitles, setPanelTitles] = useState<Record<string, string>>({});
   const [dirtyPanels, setDirtyPanels] = useState<Record<string, boolean>>({});
   const [activePickers, setActivePickers] = useState<Record<string, boolean>>({});
 
@@ -86,6 +90,9 @@ export function ActivityScreen() {
   const onPickerActiveChange = useCallback((id: string, active: boolean) => {
     setActivePickers((current) => current[id] === active ? current : { ...current, [id]: active });
   }, []);
+  const onPanelTitleChange = useCallback((id: string, title: string) => {
+    setPanelTitles((current) => current[id] === title ? current : { ...current, [id]: title });
+  }, []);
 
   useEffect(() => {
     if (!aboutOpen && aboutFocus.current?.isConnected) {
@@ -93,6 +100,12 @@ export function ActivityScreen() {
       aboutFocus.current = null;
     }
   }, [aboutOpen]);
+  useEffect(() => {
+    if (!panelListOpen && panelListFocus.current?.isConnected) {
+      panelListFocus.current.focus();
+      panelListFocus.current = null;
+    }
+  }, [panelListOpen]);
 
   useEffect(() => {
     let cancelled = false;
@@ -134,15 +147,28 @@ export function ActivityScreen() {
     });
   }
 
+  function updateWorkspace(update: (workspace: Workspace) => Workspace) {
+    setLoaded((current) => current ? { ...current, workspace: update(current.workspace) } : current);
+  }
+
   return (
     <main className="activity-screen">
       <div className="activity-screen__content"
-        inert={!loaded || aboutOpen || Object.values(activePickers).some(Boolean)}
+        inert={!loaded || aboutOpen || panelListOpen || Object.values(activePickers).some(Boolean)}
         aria-busy={!loaded && !loadError || Object.values(activePickers).some(Boolean)}>
         <AreaDataTitle
           gridVisible={gridVisible}
           onToggleGrid={() => setGridVisible((current) => !current)}
           onAddPanel={handleAddPanel}
+          hasSelection={loaded?.workspace.selectedId != null}
+          onOpenPanelList={() => {
+            panelListFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+            setPanelListOpen(true);
+          }}
+          onBringFront={() => updateWorkspace((workspace) =>
+            workspace.selectedId ? bringFront(workspace, workspace.selectedId) : workspace)}
+          onSendBack={() => updateWorkspace((workspace) =>
+            workspace.selectedId ? sendBack(workspace, workspace.selectedId) : workspace)}
           onOpenAbout={() => {
             aboutFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
             setAboutOpen(true);
@@ -156,6 +182,9 @@ export function ActivityScreen() {
               dataAreaRef={dataAreaRef}
               onDirtyChange={onDirtyChange}
               onPickerActiveChange={onPickerActiveChange}
+              onTitleChange={onPanelTitleChange}
+              selected={loaded.workspace.selectedId === id}
+              onSelect={() => updateWorkspace((workspace) => selectPanel(workspace, id))}
               mutationsBlocked={loaded.unresolved.some(({ operation }) => operation.panelId === id)}
             />
           ))}
@@ -182,6 +211,18 @@ export function ActivityScreen() {
         </div>
       )}
       {aboutOpen && <AboutDialog onClose={() => setAboutOpen(false)} />}
+      {panelListOpen && loaded && (
+        <PanelListDialog
+          panels={Object.values(loaded.workspace.panels).map((panel) => ({
+            id: panel.id, label: panel.label, title: panelTitles[panel.id] ?? panel.current.title,
+          }))}
+          onClose={() => setPanelListOpen(false)}
+          onSelect={(id) => {
+            updateWorkspace((workspace) => selectPanelFromList(workspace, id));
+            setPanelListOpen(false);
+          }}
+        />
+      )}
     </main>
   );
 }

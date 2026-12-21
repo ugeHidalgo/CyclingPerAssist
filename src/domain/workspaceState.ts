@@ -66,6 +66,10 @@ export function bringFront(workspace: Workspace, id: string): Workspace {
   return { ...workspace, stacking: [...workspace.stacking.filter((item) => item !== id), id] };
 }
 
+export function selectPanelFromList(workspace: Workspace, id: string): Workspace {
+  return bringFront(selectPanel(workspace, id), id);
+}
+
 export function sendBack(workspace: Workspace, id: string): Workspace {
   if (!workspace.panels[id]) throw new Error("Cannot reorder a panel that is not in the workspace.");
   return { ...workspace, stacking: [id, ...workspace.stacking.filter((item) => item !== id)] };

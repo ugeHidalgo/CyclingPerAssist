@@ -92,17 +92,17 @@ both stacking actions, and verify selection, order, stable labels and unchanged 
 
 ### Tests
 
-- [ ] T027 [P] [US2] Add state and layering tests in `tests/unit/workspaceLayering.test.ts` for sole selection, stable labels, no reordering on direct selection, front/back and unchanged relative order.
-- [ ] T028 [P] [US2] Add integration tests in `tests/integration/panelList.test.tsx` for duplicate/blank labels, obscured and unsaved panels, empty/cancel modal, list selection and disabled actions without a selection.
-- [ ] T029 [P] [US2] Add overlap and contrast browser tests in `tests/e2e/panelLayering.spec.ts` verifying direct click, list selection, Bring Front/Send Back and selected title contrast thresholds; after creating many overlapping panels and changing their order, verify the list modal is above them, its controls accept pointer input and its backdrop blocks panel interaction.
+- [X] T027 [P] [US2] Add state and layering tests in `tests/unit/workspaceLayering.test.ts` for sole selection, stable labels, no reordering on direct selection, front/back and unchanged relative order.
+- [X] T028 [P] [US2] Add integration tests in `tests/integration/panelList.test.tsx` for duplicate/blank labels, obscured and unsaved panels, empty/cancel modal, list selection and disabled actions without a selection.
+- [X] T029 [P] [US2] Add overlap and contrast browser tests in `tests/e2e/panelLayering.spec.ts` verifying direct click, list selection, Bring Front/Send Back and selected title contrast thresholds; after creating many overlapping panels and changing their order, verify the list modal is above them, its controls accept pointer input and its backdrop blocks panel interaction.
 
 ### Implementation
 
-- [ ] T030 [US2] Implement direct selection, list-selection and stable stacking transitions in `src/domain/workspaceState.ts` according to `Workspace.selectedId`, `Workspace.stacking` and `Workspace.nextLabel` in `specs/004-multiple-panels/data-model.md`.
-- [ ] T031 [US2] Implement the Data Panels list and empty state in `src/components/DataPanel/PanelListDialog.tsx` and its layering in `src/styles/theme.css`, displaying the title and stable unique label specified by `Live Data Panel.label` in `specs/004-multiple-panels/data-model.md` and keeping the modal above panels regardless of their count or stacking order.
-- [ ] T032 [US2] Add Data Panels, Bring Front and Send Back actions in `src/components/AreaDataTitle.tsx` and connect list/selection/stacking in `src/app/ActivityScreen.tsx`; disable layering actions if no panel is selected.
-- [ ] T033 [US2] Add selection handling without implicit stacking changes in `src/components/DataPanel/DataPanel.tsx` and selected-title styling in `src/components/DataPanel/TitlePanel.tsx` and `src/styles/theme.css`, meeting the exact contrast requirements in `specs/004-multiple-panels/contracts/workspace-ui.md`.
-- [ ] T034 [US2] Run the US2 tests in `tests/unit/workspaceLayering.test.ts`, `tests/integration/panelList.test.tsx` and `tests/e2e/panelLayering.spec.ts` in the isolated environment from `specs/004-multiple-panels/quickstart.md`.
+- [X] T030 [US2] Implement direct selection, list-selection and stable stacking transitions in `src/domain/workspaceState.ts` according to `Workspace.selectedId`, `Workspace.stacking` and `Workspace.nextLabel` in `specs/004-multiple-panels/data-model.md`.
+- [X] T031 [US2] Implement the Data Panels list and empty state in `src/components/DataPanel/PanelListDialog.tsx` and its layering in `src/styles/theme.css`, displaying the title and stable unique label specified by `Live Data Panel.label` in `specs/004-multiple-panels/data-model.md` and keeping the modal above panels regardless of their count or stacking order.
+- [X] T032 [US2] Add Data Panels, Bring Front and Send Back actions in `src/components/AreaDataTitle.tsx` and connect list/selection/stacking in `src/app/ActivityScreen.tsx`; disable layering actions if no panel is selected.
+- [X] T033 [US2] Add selection handling without implicit stacking changes in `src/components/DataPanel/DataPanel.tsx` and selected-title styling in `src/components/DataPanel/TitlePanel.tsx` and `src/styles/theme.css`, meeting the exact contrast requirements in `specs/004-multiple-panels/contracts/workspace-ui.md`.
+- [X] T034 [US2] Run the US2 tests in `tests/unit/workspaceLayering.test.ts`, `tests/integration/panelList.test.tsx` and `tests/e2e/panelLayering.spec.ts` in the isolated environment from `specs/004-multiple-panels/quickstart.md`.
 
 **Checkpoint**: The user can find and explicitly layer any panel without moving it.
 
