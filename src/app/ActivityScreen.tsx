@@ -4,20 +4,40 @@ import { AreaDataTitle } from "../components/AreaDataTitle.tsx";
 import { ImportError } from "../components/ImportError.tsx";
 import { PanelController } from "../components/DataPanel/PanelController.tsx";
 import { PanelListDialog } from "../components/DataPanel/PanelListDialog.tsx";
-import { createAddedPanelSetup, createDefaultPanelSetup, createLivePanel, isPanelSetupDirty } from "../domain/panelSetup.ts";
-import { addPanel, bringFront, createWorkspace, restoreWorkspace, selectPanel, selectPanelFromList, sendBack, type Workspace } from "../domain/workspaceState.ts";
-import { getPanelSetups, parsePanelMetadata, replayPendingSave } from "../services/panelSetupApi.ts";
+import { createAddedPanelSetup, createDefaultPanelSetup, createLivePanel, isPanelSetupDirty, type PanelSetup } from "../domain/panelSetup.ts";
+import { addPanel, bringFront, createWorkspace, removePanel, restoreWorkspace, selectPanel, selectPanelFromList, sendBack, type Workspace } from "../domain/workspaceState.ts";
+import { getPanelSetups, PanelSetupApiError, parsePanelMetadata, replayPendingDelete, replayPendingSave, type VersionedPanelSetup } from "../services/panelSetupApi.ts";
 import { listPendingMutations, removePendingMutation, type PendingMutation } from "../storage/pendingPanelMutations.ts";
 
 interface LoadedWorkspace {
   workspace: Workspace;
-  unresolved: Array<{ operation: PendingMutation; reason: string }>;
+  unresolved: Array<{
+    operation: PendingMutation; reason: string;
+    deleteResult?: 204 | 404 | 412; conflict?: boolean; remote?: VersionedPanelSetup | null;
+  }>;
 }
 
 async function loadWorkspace(): Promise<LoadedWorkspace> {
   const pending = await listPendingMutations();
   const unresolved: LoadedWorkspace["unresolved"] = [];
   for (const operation of pending) {
+    if (operation.method === "DELETE") {
+      try {
+        const result = await replayPendingDelete(operation);
+        const current = (await getPanelSetups()).panels.find((panel) => panel.id === operation.panelId) ?? null;
+        if (result !== 204 || current) {
+          unresolved.push({ operation, reason: "The deleted panel changed on the server.", deleteResult: result, remote: current });
+          continue;
+        }
+        await removePendingMutation(operation.operationId);
+      } catch (cause) {
+        unresolved.push({
+          operation,
+          reason: cause instanceof Error ? cause.message : "The deletion could not be recovered.",
+        });
+      }
+      continue;
+    }
     if (operation.method !== "PUT" || operation.request === null) {
       unresolved.push({ operation, reason: "This operation cannot yet be recovered." });
       continue;
@@ -27,11 +47,22 @@ async function loadWorkspace(): Promise<LoadedWorkspace> {
       const result = await replayPendingSave(operation);
       const current = (await getPanelSetups()).panels.find((panel) => panel.id === operation.panelId);
       if (!current || current.revision !== result.revision || isPanelSetupDirty(current, setup)) {
-        unresolved.push({ operation, reason: "The saved panel changed before it could be reconciled." });
+        unresolved.push({ operation, reason: "The saved panel changed before it could be reconciled.",
+          conflict: true, remote: current ?? null });
         continue;
       }
       await removePendingMutation(operation.operationId);
     } catch (cause) {
+      if (cause instanceof PanelSetupApiError && cause.status === 412) {
+        try {
+          const current = (await getPanelSetups()).panels.find((panel) => panel.id === operation.panelId) ?? null;
+          unresolved.push({ operation, reason: "The saved panel changed on the server.", conflict: true, remote: current });
+          continue;
+        } catch (readError) {
+          unresolved.push({ operation, reason: readError instanceof Error ? readError.message : "The conflict could not be loaded." });
+          continue;
+        }
+      }
       unresolved.push({
         operation,
         reason: cause instanceof Error ? cause.message : "The operation could not be recovered.",
@@ -45,19 +76,30 @@ async function loadWorkspace(): Promise<LoadedWorkspace> {
       ? createWorkspace(createDefaultPanelSetup({ widthPx: 800, heightPx: 600 }))
       : { ...restoreWorkspace([]), initialization: "uninitialized" as const };
   for (const { operation } of unresolved) {
-    if (operation.method !== "PUT" || operation.request === null) continue;
-    const setup = parsePanelMetadata(operation.request);
+    const snapshot = operation.method === "PUT" ? operation.request : operation.localSnapshot;
+    if (!snapshot) {
+      if (!workspace.panels[operation.panelId])
+        throw new Error("The pending panel operation has no recoverable local snapshot.");
+      continue;
+    }
+    const setup = parsePanelMetadata(snapshot);
+    const baseline = operation.method === "DELETE"
+      ? operation.localBaseline ? parsePanelMetadata(operation.localBaseline) : null
+      : null;
     const existing = workspace.panels[operation.panelId];
     if (existing) {
       workspace = {
         ...workspace,
         panels: {
           ...workspace.panels,
-          [operation.panelId]: { ...existing, current: setup },
+          [operation.panelId]: { ...existing, current: setup,
+            ...(operation.method === "DELETE" ? { baseline } : {}) },
         },
       };
     } else {
-      const panel = createLivePanel(operation.panelId, `Panel ${workspace.nextLabel}`, setup, null, null);
+      const revision = operation.method === "DELETE" ? operation.precondition.slice(1, -1) : null;
+      const panel = createLivePanel(operation.panelId, `Panel ${workspace.nextLabel}`, setup,
+        baseline, revision);
       workspace = {
         ...workspace,
         panels: { ...workspace.panels, [panel.id]: panel },
@@ -71,8 +113,10 @@ async function loadWorkspace(): Promise<LoadedWorkspace> {
 
 export function ActivityScreen() {
   const dataAreaRef = useRef<HTMLDivElement>(null);
+  const dataPanelButtonRef = useRef<HTMLButtonElement>(null);
   const aboutFocus = useRef<HTMLElement | null>(null);
   const panelListFocus = useRef<HTMLElement | null>(null);
+  const controllerKeys = useRef<Record<string, string>>({});
   const [loaded, setLoaded] = useState<LoadedWorkspace | null>(null);
   const [loadError, setLoadError] = useState<Error | null>(null);
   const [loadErrorVisible, setLoadErrorVisible] = useState(false);
@@ -83,6 +127,7 @@ export function ActivityScreen() {
   const [panelTitles, setPanelTitles] = useState<Record<string, string>>({});
   const [dirtyPanels, setDirtyPanels] = useState<Record<string, boolean>>({});
   const [activePickers, setActivePickers] = useState<Record<string, boolean>>({});
+  const [panelDialog, setPanelDialog] = useState<string | null>(null);
 
   const onDirtyChange = useCallback((id: string, dirty: boolean) => {
     setDirtyPanels((current) => current[id] === dirty ? current : { ...current, [id]: dirty });
@@ -151,15 +196,42 @@ export function ActivityScreen() {
     setLoaded((current) => current ? { ...current, workspace: update(current.workspace) } : current);
   }
 
+  function recreatePanel(id: string, setup: PanelSetup) {
+    const newId = crypto.randomUUID();
+    controllerKeys.current[newId] = controllerKeys.current[id] ?? id;
+    updateWorkspace((workspace) => {
+      const panels = { ...workspace.panels };
+      delete panels[id];
+      panels[newId] = createLivePanel(newId, `Panel ${workspace.nextLabel}`, setup, null, null);
+      return {
+        ...workspace, panels, nextLabel: workspace.nextLabel + 1,
+        stacking: workspace.stacking.map((item) => item === id ? newId : item),
+        selectedId: workspace.selectedId === id ? newId : workspace.selectedId,
+      };
+    });
+  }
+
+  function acceptRemote(id: string, remote: VersionedPanelSetup) {
+    controllerKeys.current[id] = crypto.randomUUID();
+    updateWorkspace((workspace) => ({
+      ...workspace,
+      panels: {
+        ...workspace.panels,
+        [id]: createLivePanel(id, workspace.panels[id].label, remote, remote, remote.revision),
+      },
+    }));
+  }
+
   return (
     <main className="activity-screen">
       <div className="activity-screen__content"
-        inert={!loaded || aboutOpen || panelListOpen || Object.values(activePickers).some(Boolean)}
+        inert={!loaded || aboutOpen || panelListOpen || panelDialog !== null || Object.values(activePickers).some(Boolean)}
         aria-busy={!loaded && !loadError || Object.values(activePickers).some(Boolean)}>
         <AreaDataTitle
           gridVisible={gridVisible}
           onToggleGrid={() => setGridVisible((current) => !current)}
           onAddPanel={handleAddPanel}
+          dataPanelButtonRef={dataPanelButtonRef}
           hasSelection={loaded?.workspace.selectedId != null}
           onOpenPanelList={() => {
             panelListFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -177,7 +249,7 @@ export function ActivityScreen() {
         <div className={`data-area${gridVisible ? " data-area--grid" : ""}`} ref={dataAreaRef}>
           {loaded?.workspace.stacking.map((id) => (
             <PanelController
-              key={id}
+              key={controllerKeys.current[id] ?? id}
               panel={loaded.workspace.panels[id]}
               dataAreaRef={dataAreaRef}
               onDirtyChange={onDirtyChange}
@@ -185,7 +257,17 @@ export function ActivityScreen() {
               onTitleChange={onPanelTitleChange}
               selected={loaded.workspace.selectedId === id}
               onSelect={() => updateWorkspace((workspace) => selectPanel(workspace, id))}
-              mutationsBlocked={loaded.unresolved.some(({ operation }) => operation.panelId === id)}
+              onRemove={() => updateWorkspace((workspace) => removePanel(workspace, id))}
+              onFocusWorkspace={() => dataPanelButtonRef.current?.focus()}
+              onRecreate={(setup) => recreatePanel(id, setup)}
+              onAcceptRemote={(remote) => acceptRemote(id, remote)}
+              onDeleteDialogChange={(open) => setPanelDialog(open ? id : null)}
+              pendingDeletion={loaded.unresolved.find(({ operation }) => operation.panelId === id && operation.method === "DELETE") ?? null}
+              pendingSaveRecovery={loaded.unresolved.find(({ operation }) => operation.panelId === id && operation.method === "PUT") ?? null}
+              onOperationResolved={(operationId) => setLoaded((current) => current && ({
+                ...current, unresolved: current.unresolved.filter(({ operation }) => operation.operationId !== operationId),
+              }))}
+              mutationsBlocked={loaded.unresolved.filter(({ operation }) => operation.panelId === id).length > 1}
             />
           ))}
         </div>
@@ -206,7 +288,7 @@ export function ActivityScreen() {
       )}
       {loaded && loaded.unresolved.length > 0 && (
         <div role="alert">
-          Some panel operations could not be confirmed. Reload to retry them before saving those panels.
+          Some panel operations could not be confirmed. Retry or resolve them on the affected panels before saving or deleting.
           <ul>{loaded.unresolved.map(({ operation, reason }) => <li key={operation.operationId}>{reason}</li>)}</ul>
         </div>
       )}

@@ -291,6 +291,81 @@ public sealed class PanelSetupApiTests(PanelSetupPostgresFixture postgres)
     }
 
     [Fact]
+    public async Task DeleteIsVersionedOwnerScopedAndIdempotent()
+    {
+        await using var host = await postgres.CreateHostAsync();
+        using var client = host.CreateClient();
+        var first = Guid.NewGuid();
+        var second = Guid.NewGuid();
+        var revision = await ReadRevisionAsync(await SaveCollectionAsync(client, first, Guid.NewGuid(), ValidWrite()));
+        await ReadRevisionAsync(await SaveCollectionAsync(client, second, Guid.NewGuid(), ValidWrite("Other")));
+        var conflict = Guid.NewGuid();
+        var stale = Guid.NewGuid();
+        Assert.Equal(HttpStatusCode.PreconditionFailed, (await DeleteCollectionAsync(client, first, conflict, stale)).StatusCode);
+        Assert.Equal(HttpStatusCode.PreconditionFailed, (await DeleteCollectionAsync(client, first, conflict, stale)).StatusCode);
+        var key = Guid.NewGuid();
+        var deleted = await DeleteCollectionAsync(client, first, key, revision);
+        Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+        Assert.Equal("", await deleted.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.NoContent, (await DeleteCollectionAsync(client, first, key, revision)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await DeleteCollectionAsync(client, second, key, revision)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await DeleteCollectionAsync(client, first, Guid.NewGuid(), revision)).StatusCode);
+        var remaining = Assert.Single((await ReadCollectionAsync(client)).GetProperty("panels").EnumerateArray());
+        Assert.Equal(second, remaining.GetProperty("id").GetGuid());
+    }
+
+    [Fact]
+    public async Task DeleteRejectsInvalidIdentityAndPreconditions()
+    {
+        await using var host = await postgres.CreateHostAsync();
+        using var client = host.CreateClient();
+        foreach (var (id, key, condition) in new[] {
+            ("invalid", Guid.NewGuid().ToString(), $"\"{Guid.NewGuid()}\""),
+            (Guid.NewGuid().ToString(), "invalid", $"\"{Guid.NewGuid()}\""),
+            (Guid.NewGuid().ToString(), Guid.NewGuid().ToString(), "*"),
+        })
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Delete, $"{CollectionEndpoint}/{id}");
+            request.Headers.TryAddWithoutValidation("Idempotency-Key", key);
+            request.Headers.TryAddWithoutValidation("If-Match", condition);
+            Assert.Equal(HttpStatusCode.BadRequest, (await client.SendAsync(request)).StatusCode);
+        }
+    }
+
+    [Fact]
+    public async Task DeleteCannotRemoveAnotherOwnersPanel()
+    {
+        await using var host = await postgres.CreateHostAsync();
+        using var client = host.CreateClient();
+        var id = Guid.NewGuid();
+        var revision = await ReadRevisionAsync(await SaveCollectionAsync(client, id, Guid.NewGuid(), ValidWrite()));
+        await using var connection = new Npgsql.NpgsqlConnection(host.ConnectionString);
+        await connection.OpenAsync();
+        await using var move = new Npgsql.NpgsqlCommand("UPDATE panel_setups SET owner_id = 'other-owner' WHERE id = @id", connection);
+        move.Parameters.AddWithValue("id", id);
+        await move.ExecuteNonQueryAsync();
+        Assert.Equal(HttpStatusCode.NotFound, (await DeleteCollectionAsync(client, id, Guid.NewGuid(), revision)).StatusCode);
+        await using var query = new Npgsql.NpgsqlCommand("SELECT count(*) FROM panel_setups WHERE id = @id", connection);
+        query.Parameters.AddWithValue("id", id);
+        Assert.Equal(1L, await query.ExecuteScalarAsync());
+    }
+
+    [Fact]
+    public async Task AbsentDeleteIsReplayedAndOperationKeyCannotBeReusedForSave()
+    {
+        await using var host = await postgres.CreateHostAsync();
+        using var client = host.CreateClient();
+        var id = Guid.NewGuid();
+        var key = Guid.NewGuid();
+        var revision = Guid.NewGuid();
+        Assert.Equal(HttpStatusCode.NotFound, (await DeleteCollectionAsync(client, id, key, revision)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await DeleteCollectionAsync(client, id, key, revision)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict,
+            (await SaveCollectionAsync(client, id, key, ValidWrite())).StatusCode);
+        Assert.False((await ReadCollectionAsync(client)).GetProperty("initialized").GetBoolean());
+    }
+
+    [Fact]
     public async Task CollectionDistinguishesFirstUseAndKeepsPanelIdsAndRevisionsIndependent()
     {
         await using var host = await postgres.CreateHostAsync();

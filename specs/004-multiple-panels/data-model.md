@@ -25,7 +25,7 @@ other panels.
 | label | Stable numbered session label, unique even if titles are blank or duplicated. |
 | current | Current `PanelSetup`, including title, geometry, axes and source reference. |
 | persisted | Whether the panel has a saved row; false for new panels and the first-use default. |
-| baseline | Last successfully saved snapshot, null for a newly added panel, or the initial clean baseline of the unsaved first-use default. |
+| baseline | Last successfully saved snapshot, null for a newly added panel or an unknown recovered baseline, or the initial clean baseline of the unsaved first-use default. An unknown baseline is treated as dirty. |
 | revision | Last reconciled saved revision UUID, or null when no saved row is associated with the panel. |
 | source | Panel-specific availability and local file handle state. |
 | activity | Panel-specific parsed generic activity. |
@@ -135,6 +135,8 @@ Journal entries exclude activity bytes, observations, browser file handles and a
 | method | Save or delete; unchanged across retries. |
 | precondition | Original revision precondition or create-only condition; unchanged across retries. |
 | request | Exact original request metadata for replay; no activity contents, observations, browser handles or absolute paths. |
+| localSnapshot | Optional metadata-only local state captured for DELETE recovery; never sent in the DELETE request. |
+| localBaseline | Optional metadata-only confirmed baseline for DELETE recovery, used to retain the unsaved-changes warning; an absent baseline is treated as dirty. |
 
 ## State transitions and isolation
 

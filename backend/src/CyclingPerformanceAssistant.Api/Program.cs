@@ -90,6 +90,25 @@ app.MapPut("/api/v1/panel-setups/{id}", async Task<IResult> (
 }).WithName("SavePanelSetup").WithSummary("Create or replace identified panel setup metadata")
     .Accepts<UpdatePanelSetupRequest>("application/json").ProducesProblem(400).ProducesProblem(503);
 
+app.MapDelete("/api/v1/panel-setups/{id}", async Task<IResult> (
+    string id, HttpRequest request, IPanelSetupStore store, CancellationToken cancellationToken) =>
+{
+    if (!Guid.TryParse(id, out var panelId) || panelId == Guid.Empty ||
+        request.Headers["Idempotency-Key"].Count != 1 ||
+        !Guid.TryParse(request.Headers["Idempotency-Key"][0], out var operationId) || operationId == Guid.Empty)
+        throw new BadHttpRequestException("A valid panel ID and idempotency key are required.");
+    var match = request.Headers.IfMatch;
+    if (request.Headers.IfNoneMatch.Count != 0 || match.Count != 1 || match[0] is not string value ||
+        value.Length != 38 || value[0] != '"' || value[^1] != '"' ||
+        !Guid.TryParse(value[1..^1], out var revision) || revision == Guid.Empty)
+        throw new BadHttpRequestException("A valid revision precondition is required.");
+    var identity = JsonSerializer.Serialize(new[] { "DELETE", panelId.ToString(), $"If-Match: {value}" });
+    var fingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity)));
+    var result = await store.DeleteAsync(panelId, operationId, revision, fingerprint, cancellationToken);
+    return TypedResults.StatusCode(result.StatusCode);
+}).WithName("DeletePanelSetup").WithSummary("Delete an identified panel setup")
+    .ProducesProblem(400).ProducesProblem(503);
+
 app.MapGet("/health/live", (CancellationToken cancellationToken) => TypedResults.Ok())
     .WithName("GetLiveness").WithSummary("Check whether the API process is alive");
 app.MapGet("/health/ready", async Task<Results<Ok, ProblemHttpResult>> (

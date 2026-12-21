@@ -159,7 +159,7 @@ describe("panel isolation (T006)", () => {
     expect(await listPendingMutations()).toEqual([]);
   });
 
-  it("retains and blocks an unconfirmed first save without creating a second default panel", async () => {
+  it("retains and retries an unconfirmed first save without creating a second default panel", async () => {
     const user = userEvent.setup();
     const operationId = "c3ee2a3d-7c14-4b48-932e-e4847aa7890c";
     const { id, ownerId: _ownerId, revision: _revision, ...request } = panels[0];
@@ -176,7 +176,12 @@ describe("panel isolation (T006)", () => {
     expect(await listPendingMutations()).toHaveLength(1);
     await user.click(within(recovered).getByRole("button", { name: "Options" }));
     await user.click(within(recovered).getByRole("menuitem", { name: "Save" }));
-    expect(await screen.findByRole("alertdialog", { name: "Pending operation requires recovery" })).toBeInTheDocument();
     expect(fetchMock.mock.calls.filter(([, init]) => init?.method === "PUT")).toHaveLength(1);
+    await user.click(within(screen.getByRole("dialog", { name: "Save panel setup" })).getByRole("button", { name: "Confirm save" }));
+    await screen.findByRole("alertdialog", { name: "Panel setup could not be saved" });
+    const puts = fetchMock.mock.calls.filter(([, init]) => init?.method === "PUT");
+    expect(puts).toHaveLength(2);
+    expect(new Headers(puts[1][1]?.headers).get("Idempotency-Key")).toBe(operationId);
+    expect(JSON.parse(String(puts[1][1]?.body))).toEqual(request);
   });
 });

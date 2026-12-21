@@ -4,6 +4,8 @@ export interface PendingMutation {
   method: "PUT" | "DELETE";
   precondition: string;
   request: Record<string, unknown> | null;
+  localSnapshot?: Record<string, unknown>;
+  localBaseline?: Record<string, unknown>;
 }
 
 const prefix = "cycling-panel-mutation:";
@@ -18,7 +20,11 @@ function hasKeys(value: Record<string, unknown>, keys: readonly string[]): boole
 }
 
 function validate(entry: unknown): asserts entry is PendingMutation {
-  if (!isRecord(entry) || !hasKeys(entry, ["operationId", "panelId", "method", "precondition", "request"]) ||
+  if (!isRecord(entry) || !hasKeys(entry, [
+        "operationId", "panelId", "method", "precondition", "request",
+        ...(entry.localSnapshot === undefined ? [] : ["localSnapshot"]),
+        ...(entry.localBaseline === undefined ? [] : ["localBaseline"]),
+      ]) ||
       typeof entry.operationId !== "string" || !uuid.test(entry.operationId) ||
       typeof entry.panelId !== "string" || !uuid.test(entry.panelId) ||
       (entry.method !== "PUT" && entry.method !== "DELETE") ||
@@ -30,8 +36,18 @@ function validate(entry: unknown): asserts entry is PendingMutation {
   if (entry.method === "DELETE") {
     if (entry.request !== null || entry.precondition === "*")
       throw new Error("Invalid pending panel deletion.");
+    if (entry.localBaseline !== undefined && entry.localSnapshot === undefined)
+      throw new Error("Invalid pending panel deletion baseline.");
+    for (const snapshot of [entry.localSnapshot, entry.localBaseline]) {
+      if (snapshot === undefined) continue;
+      validate({
+        operationId: entry.operationId, panelId: entry.panelId, method: "PUT",
+        precondition: entry.precondition, request: snapshot,
+      });
+    }
     return;
   }
+  if (entry.localSnapshot !== undefined || entry.localBaseline !== undefined) throw new Error("Invalid pending panel save.");
   const request = entry.request;
   if (!isRecord(request) || !hasKeys(request, [
     "title", "x", "y", "width", "height", "horizontalDataField", "verticalDataField", "source",

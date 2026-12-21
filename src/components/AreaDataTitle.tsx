@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type RefObject } from "react";
 import { DropdownMenu } from "./DropdownMenu.tsx";
 
 interface AreaDataTitleProps {
@@ -10,11 +10,12 @@ interface AreaDataTitleProps {
   onBringFront: () => void;
   onSendBack: () => void;
   hasSelection: boolean;
+  dataPanelButtonRef: RefObject<HTMLButtonElement | null>;
 }
 
 export function AreaDataTitle({
   gridVisible, onToggleGrid, onOpenAbout, onAddPanel,
-  onOpenPanelList, onBringFront, onSendBack, hasSelection,
+  onOpenPanelList, onBringFront, onSendBack, hasSelection, dataPanelButtonRef,
 }: AreaDataTitleProps) {
   const [open, setOpen] = useState<number | null>(null);
   const [active, setActive] = useState(0);
@@ -56,7 +57,10 @@ export function AreaDataTitle({
       {menus.map((menu, index) => (
         <div className="options-panel__controls" key={menu.label}>
           <button
-            ref={(element) => { refs.current[index] = element; }}
+            ref={(element) => {
+              refs.current[index] = element;
+              if (index === 1) dataPanelButtonRef.current = element;
+            }}
             type="button"
             role="menuitem"
             className="area-data-title__button"

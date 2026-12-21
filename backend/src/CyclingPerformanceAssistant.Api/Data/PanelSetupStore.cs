@@ -11,6 +11,8 @@ public interface IPanelSetupStore
     Task<PanelSetupCollectionResponse> GetAsync(CancellationToken cancellationToken);
     Task<MutationResult> SaveAsync(Guid panelId, Guid operationId, Guid? expectedRevision,
         string fingerprint, UpdatePanelSetupRequest request, CancellationToken cancellationToken);
+    Task<MutationResult> DeleteAsync(Guid panelId, Guid operationId, Guid expectedRevision,
+        string fingerprint, CancellationToken cancellationToken);
 }
 
 public sealed class PanelSetupStore(AppDbContext database) : IPanelSetupStore
@@ -92,5 +94,43 @@ public sealed class PanelSetupStore(AppDbContext database) : IPanelSetupStore
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return result;
+    }
+
+    public async Task<MutationResult> DeleteAsync(Guid panelId, Guid operationId, Guid expectedRevision,
+        string fingerprint, CancellationToken cancellationToken)
+    {
+        await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
+        await database.Database.ExecuteSqlInterpolatedAsync(
+            $"SELECT pg_advisory_xact_lock(hashtextextended({'o' + operationId.ToString()}, 0))", cancellationToken);
+        var receipt = await database.MutationReceipts.AsNoTracking()
+            .SingleOrDefaultAsync(item => item.OperationId == operationId, cancellationToken);
+        if (receipt is not null)
+            return receipt.RequestFingerprint == fingerprint
+                ? new MutationResult(receipt.StatusCode, receipt.ResultRevision)
+                : new MutationResult(StatusCodes.Status409Conflict);
+
+        await database.Database.ExecuteSqlInterpolatedAsync(
+            $"SELECT pg_advisory_xact_lock(hashtextextended({'p' + panelId.ToString()}, 0))", cancellationToken);
+        var panel = await database.PanelSetups.SingleOrDefaultAsync(
+            item => item.Id == panelId && item.OwnerId == Owner, cancellationToken);
+        var status = panel is null ? StatusCodes.Status404NotFound
+            : panel.Revision != expectedRevision ? StatusCodes.Status412PreconditionFailed
+            : StatusCodes.Status204NoContent;
+        if (status == StatusCodes.Status204NoContent)
+        {
+            database.PanelSetups.Remove(panel!);
+            database.PanelTombstones.Add(new PanelTombstone { PanelId = panelId, OwnerId = Owner });
+            await database.Database.ExecuteSqlInterpolatedAsync(
+                $"INSERT INTO workspace_initializations (owner_id) VALUES ({Owner}) ON CONFLICT (owner_id) DO NOTHING",
+                cancellationToken);
+        }
+        database.MutationReceipts.Add(new MutationReceipt
+        {
+            OperationId = operationId, PanelId = panelId, Method = "DELETE",
+            RequestFingerprint = fingerprint, StatusCode = status
+        });
+        await database.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return new MutationResult(status);
     }
 }
