@@ -594,6 +594,260 @@ describe("panel setup persistence (T024)", () => {
     await waitFor(() => expect(closingIsBlocked()).toBe(false));
   });
 
+  it("allows a new save after a definite rejection without reusing the rejected snapshot", async () => {
+    const user = userEvent.setup();
+    let remote = { ...saved, source: null as typeof saved.source | null };
+    fetchMock.mockImplementation(async (_input, init) => {
+      if (init?.method !== "PUT") return collection(remote, putCalls().length > 1 ? nextRevision : revision);
+      if (putCalls().length === 1) return Response.json({ title: "Rejected" }, { status: 400 });
+      remote = { ...remote, ...JSON.parse(String(init.body)) };
+      return savedResponse();
+    });
+    render(<ActivityScreen />);
+    await screen.findByRole("heading", { name: saved.title });
+    await editTitle(user, "Rejected title");
+    let dialog = await chooseSave(user);
+    await user.click(within(dialog).getByRole("button", { name: "Confirm save" }));
+    const error = await screen.findByRole("alertdialog", { name: "Panel setup could not be saved" });
+    await user.click(within(error).getByRole("button", { name: "Dismiss" }));
+    await editTitle(user, "Corrected title");
+    dialog = await chooseSave(user);
+    await user.click(within(dialog).getByRole("button", { name: "Confirm save" }));
+    await waitFor(() => expect(closingIsBlocked()).toBe(false));
+    expect(putCalls()).toHaveLength(2);
+    expect(JSON.parse(String(putCalls()[1][1]?.body)).title).toBe("Corrected title");
+    expect(new Headers(putCalls()[1][1]?.headers).get("Idempotency-Key"))
+      .not.toBe(new Headers(putCalls()[0][1]?.headers).get("Idempotency-Key"));
+  });
+
+  it("keeps an independent dirty panel and its title draft while another panel is saved", async () => {
+    const user = userEvent.setup();
+    const one = { ...saved, id: "00000000-0000-4000-8000-000000000001", title: "One", source: null, revision };
+    const two = { ...saved, id: "00000000-0000-4000-8000-000000000002", title: "Two", source: null, revision };
+    let panels = [one, two];
+    fetchMock.mockImplementation(async (input, init) => {
+      if (init?.method !== "PUT") return Response.json({ initialized: true, panels });
+      const id = String(input).split("/").at(-1);
+      panels = panels.map((panel) => panel.id === id
+        ? { ...panel, ...JSON.parse(String(init.body)), revision: nextRevision } : panel);
+      return savedResponse();
+    });
+    render(<ActivityScreen />);
+    const first = (await screen.findByRole("heading", { name: "One" })).closest<HTMLElement>("section[aria-label='Data Panel']")!;
+    const second = screen.getByRole("heading", { name: "Two" }).closest<HTMLElement>("section[aria-label='Data Panel']")!;
+    await user.click(within(second).getByRole("button", { name: "Options" }));
+    await user.click(within(second).getByRole("menuitem", { name: "Edit title" }));
+    await user.type(within(second).getByRole("textbox", { name: "Data panel title" }), " draft");
+    expect(closingIsBlocked()).toBe(true);
+    await user.click(within(first).getByRole("button", { name: "Options" }));
+    await user.click(within(first).getByRole("menuitem", { name: "Save" }));
+    await user.click(within(screen.getByRole("dialog", { name: "Save panel setup" })).getByRole("button", { name: "Confirm save" }));
+    await waitFor(() => expect(putCalls()).toHaveLength(1));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Save panel setup" })).not.toBeInTheDocument());
+    expect(within(second).getByRole("heading", { name: "Two draft" })).toBeInTheDocument();
+    expect(closingIsBlocked()).toBe(true);
+  });
+
+  it("preserves edits made during an in-flight save and permits editing another panel", async () => {
+    const user = userEvent.setup();
+    const one = { ...saved, id: "00000000-0000-4000-8000-000000000001", title: "One", source: null, revision };
+    const two = { ...saved, id: "00000000-0000-4000-8000-000000000002", title: "Two", source: null, revision };
+    let panels = [one, two];
+    let complete!: (response: Response) => void;
+    fetchMock.mockImplementation(async (input, init) => {
+      if (init?.method !== "PUT") return Response.json({ initialized: true, panels });
+      const id = String(input).split("/").at(-1);
+      panels = panels.map((panel) => panel.id === id
+        ? { ...panel, ...JSON.parse(String(init.body)), revision: nextRevision } : panel);
+      return new Promise<Response>((resolve) => { complete = resolve; });
+    });
+    render(<ActivityScreen />);
+    const first = (await screen.findByRole("heading", { name: "One" })).closest<HTMLElement>("section[aria-label='Data Panel']")!;
+    const second = screen.getByRole("heading", { name: "Two" }).closest<HTMLElement>("section[aria-label='Data Panel']")!;
+    await user.click(within(first).getByRole("button", { name: "Options" }));
+    await user.click(within(first).getByRole("menuitem", { name: "Save" }));
+    await user.click(within(screen.getByRole("dialog", { name: "Save panel setup" })).getByRole("button", { name: "Confirm save" }));
+    await waitFor(() => expect(putCalls()).toHaveLength(1));
+    await user.click(within(first).getByRole("button", { name: "Options" }));
+    await user.click(within(first).getByRole("menuitem", { name: "Edit title" }));
+    await user.type(within(first).getByRole("textbox", { name: "Data panel title" }), " later");
+    await user.keyboard("{Enter}");
+    await user.click(within(second).getByRole("button", { name: "Options" }));
+    await user.click(within(second).getByRole("menuitem", { name: "Edit title" }));
+    await user.type(within(second).getByRole("textbox", { name: "Data panel title" }), " changed");
+    await user.keyboard("{Enter}");
+    complete(savedResponse());
+    await waitFor(() => expect(within(first).getByRole("heading", { name: "One later" })).toBeInTheDocument());
+    expect(within(second).getByRole("heading", { name: "Two changed" })).toBeInTheDocument();
+    await waitFor(() => expect(closingIsBlocked()).toBe(true));
+    expect(JSON.parse(String(putCalls()[0][1]?.body)).title).toBe("One");
+  });
+
+  it("does not send a save when journaling fails and retries after storage recovers", async () => {
+    const user = userEvent.setup();
+    let remote = { ...saved, source: null as typeof saved.source | null };
+    fetchMock.mockImplementation(async (_input, init) => {
+      if (init?.method !== "PUT") return collection(remote, putCalls().length ? nextRevision : revision);
+      remote = { ...remote, ...JSON.parse(String(init.body)) };
+      return savedResponse();
+    });
+    render(<ActivityScreen />);
+    await screen.findByRole("heading", { name: saved.title });
+    await editTitle(user, "Local change");
+    const denyStorage = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("Storage unavailable", "QuotaExceededError");
+    });
+    const dialog = await chooseSave(user);
+    await user.click(within(dialog).getByRole("button", { name: "Confirm save" }));
+    await screen.findByRole("alertdialog", { name: "Panel setup could not be saved" });
+    expect(putCalls()).toHaveLength(0);
+    expect(closingIsBlocked()).toBe(true);
+    denyStorage.mockRestore();
+    await user.click(within(screen.getByRole("alertdialog", { name: "Panel setup could not be saved" }))
+      .getByRole("button", { name: "Dismiss" }));
+    const retry = await chooseSave(user);
+    await user.click(within(retry).getByRole("button", { name: "Confirm save" }));
+    await waitFor(() => expect(closingIsBlocked()).toBe(false));
+    expect(putCalls()).toHaveLength(1);
+  });
+
+  it("recovers a new panel's uncertain save after reload using the original request and key", async () => {
+    const user = userEvent.setup();
+    let writes = 0;
+    let committed: object | null = null;
+    fetchMock.mockImplementation(async (input, init) => {
+      if (init?.method !== "PUT") return collection(committed, nextRevision);
+      if (++writes < 3) throw new Error("offline");
+      committed = { ...JSON.parse(String(init.body)), id: String(input).split("/").at(-1), ownerId: "default" };
+      return savedResponse();
+    });
+    const view = render(<ActivityScreen />);
+    await screen.findByRole("button", { name: "Options" });
+    await editTitle(user, "Unsure first save");
+    let dialog = await chooseSave(user);
+    await user.click(within(dialog).getByRole("button", { name: "Confirm save" }));
+    await screen.findByRole("alertdialog", { name: "Panel setup could not be saved" });
+    view.unmount();
+    render(<ActivityScreen />);
+    await screen.findByRole("heading", { name: "Unsure first save" });
+    expect(screen.getAllByRole("region", { name: "Data Panel" })).toHaveLength(1);
+    dialog = await chooseSave(user);
+    await user.click(within(dialog).getByRole("button", { name: "Confirm save" }));
+    await waitFor(() => expect(closingIsBlocked()).toBe(false));
+    expect(putCalls()).toHaveLength(3);
+    expect(new Set(putCalls().map(([, init]) => new Headers(init?.headers).get("Idempotency-Key"))).size).toBe(1);
+    expect(new Set(putCalls().map(([, init]) => String(init?.body))).size).toBe(1);
+  });
+
+  it("restores an authorized panel independently when another panel's source is denied", async () => {
+    const otherHandleId = "e8d2fabc-8d55-46f2-a9ea-4c0dbcc8d31b";
+    const permitted = { ...handle(), queryPermission: vi.fn(async () => "granted" as const) };
+    const denied = { ...handle(), queryPermission: vi.fn(async () => "denied" as const) };
+    vi.mocked(getActivityFileHandle).mockImplementation(async (id) => id === otherHandleId ? denied : permitted);
+    vi.mocked(parseFitActivity).mockImplementation(async (fileName) => genericActivity(fileName));
+    fetchMock.mockResolvedValue(Response.json({
+      initialized: true,
+      panels: [
+        { ...configured, id: "00000000-0000-4000-8000-000000000001", title: "Available", revision },
+        { ...configured, id: "00000000-0000-4000-8000-000000000002", title: "Denied", revision,
+          source: { fileName: "denied.fit", handleId: otherHandleId } },
+      ],
+    }));
+    render(<ActivityScreen />);
+    const available = (await screen.findByRole("heading", { name: "Available" })).closest<HTMLElement>("section[aria-label='Data Panel']")!;
+    const unavailable = screen.getByRole("heading", { name: "Denied" }).closest<HTMLElement>("section[aria-label='Data Panel']")!;
+    await within(available).findByRole("img", { name: `Speed chart for ${saved.source.fileName}` });
+    await waitFor(() => expect(within(unavailable).getByRole("button", { name: "Activity warnings" }))
+      .toHaveAccessibleDescription(/unavailable/i));
+    expect(within(unavailable).queryByRole("img")).not.toBeInTheDocument();
+    expect(getFile).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps local edits after a stale save and confirms a new save against the current revision", async () => {
+    const user = userEvent.setup();
+    let remote = { ...saved, source: null as typeof saved.source | null };
+    fetchMock.mockImplementation(async (_input, init) => {
+      if (init?.method !== "PUT") return collection(remote, putCalls().length ? nextRevision : revision);
+      if (putCalls().length === 1) {
+        remote = { ...remote, title: "Server title" };
+        return Response.json({ title: "Conflict" }, { status: 412 });
+      }
+      remote = { ...remote, ...JSON.parse(String(init.body)) };
+      return savedResponse();
+    });
+    render(<ActivityScreen />);
+    await screen.findByRole("heading", { name: saved.title });
+    await editTitle(user, "Local title");
+    const dialog = await chooseSave(user);
+    await user.click(within(dialog).getByRole("button", { name: "Confirm save" }));
+    await user.click(within(await screen.findByRole("dialog", { name: "Panel conflict" }))
+      .getByRole("button", { name: "Keep local changes" }));
+    expect(screen.getByRole("heading", { name: "Local title" })).toBeInTheDocument();
+    expect(closingIsBlocked()).toBe(true);
+    expect(putCalls()).toHaveLength(1);
+    const retry = await chooseSave(user);
+    await user.click(within(retry).getByRole("button", { name: "Confirm save" }));
+    await waitFor(() => expect(closingIsBlocked()).toBe(false));
+    expect(new Headers(putCalls()[1][1]?.headers).get("If-Match")).toBe(`"${nextRevision}"`);
+    expect(JSON.parse(String(putCalls()[1][1]?.body)).title).toBe("Local title");
+  });
+
+  it("accepts a conflicting server save after discard and saves against its revision", async () => {
+    const user = userEvent.setup();
+    let remote = { ...saved, source: null as typeof saved.source | null };
+    fetchMock.mockImplementation(async (_input, init) => {
+      if (init?.method !== "PUT") return collection(remote, putCalls().length ? nextRevision : revision);
+      if (putCalls().length === 1) {
+        remote = { ...remote, title: "Server title" };
+        return Response.json({ title: "Conflict" }, { status: 412 });
+      }
+      remote = { ...remote, ...JSON.parse(String(init.body)) };
+      return savedResponse();
+    });
+    render(<ActivityScreen />);
+    await screen.findByRole("heading", { name: saved.title });
+    await editTitle(user, "Local title");
+    const dialog = await chooseSave(user);
+    await user.click(within(dialog).getByRole("button", { name: "Confirm save" }));
+    const conflict = await screen.findByRole("dialog", { name: "Panel conflict" });
+    await user.click(within(conflict).getByRole("button", { name: "Accept server state" }));
+    expect(within(conflict).getByText(/discard your unsaved changes/i)).toBeInTheDocument();
+    await user.click(within(conflict).getByRole("button", { name: "Discard changes" }));
+    await screen.findByRole("heading", { name: "Server title" });
+    await editTitle(user, "New title");
+    const retry = await chooseSave(user);
+    await user.click(within(retry).getByRole("button", { name: "Confirm save" }));
+    await waitFor(() => expect(closingIsBlocked()).toBe(false));
+    expect(new Headers(putCalls()[1][1]?.headers).get("If-Match")).toBe(`"${nextRevision}"`);
+    expect(JSON.parse(String(putCalls()[1][1]?.body)).title).toBe("New title");
+  });
+
+  it.each([400, 412, 503])("retries only the authoritative read after a confirmed save when GET returns %s", async (status) => {
+    const user = userEvent.setup();
+    let reads = 0;
+    let remote = { ...saved, source: null as typeof saved.source | null };
+    fetchMock.mockImplementation(async (_input, init) => {
+      if (init?.method === "PUT") {
+        remote = { ...remote, ...JSON.parse(String(init.body)) };
+        return savedResponse();
+      }
+      if (++reads === 2) return Response.json({ title: "Read failed" }, { status });
+      return collection(remote, reads > 1 ? nextRevision : revision);
+    });
+    render(<ActivityScreen />);
+    await screen.findByRole("heading", { name: saved.title });
+    await editTitle(user, "Saved but unread");
+    const dialog = await chooseSave(user);
+    await user.click(within(dialog).getByRole("button", { name: "Confirm save" }));
+    await user.click(within(await screen.findByRole("alertdialog", { name: "Panel setup could not be saved" }))
+      .getByRole("button", { name: "Dismiss" }));
+    const retry = await chooseSave(user);
+    await user.click(within(retry).getByRole("button", { name: "Confirm save" }));
+    await waitFor(() => expect(closingIsBlocked()).toBe(false));
+    expect(putCalls()).toHaveLength(1);
+    expect(reads).toBe(3);
+  });
+
   it("clears dirty state when every saved field is restored and ignores workspace-only grid changes", async () => {
     const user = userEvent.setup();
     render(<ActivityScreen />);

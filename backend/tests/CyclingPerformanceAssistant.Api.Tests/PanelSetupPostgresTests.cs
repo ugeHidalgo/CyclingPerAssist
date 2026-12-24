@@ -13,6 +13,47 @@ namespace CyclingPerformanceAssistant.Api.Tests;
 public sealed class PanelSetupPostgresTests(PanelSetupPostgresFixture postgres)
 {
     [Fact]
+    public async Task IndependentSavesSurviveRestartAndFailedUpdateRollsBackAtomically()
+    {
+        await using var host = await postgres.CreateHostAsync();
+        using var client = host.CreateClient();
+        var firstId = Guid.NewGuid();
+        var secondId = Guid.NewGuid();
+        var first = await PanelSetupApiTests.SaveAndReadAsync(client, firstId, PanelSetupApiTests.ValidWrite("First"));
+        var second = await PanelSetupApiTests.SaveAndReadAsync(client, secondId, PanelSetupApiTests.ValidWrite("Second"));
+        var revision = first.GetProperty("revision").GetGuid();
+        var operation = Guid.NewGuid();
+        await using var connection = new NpgsqlConnection(host.ConnectionString);
+        await connection.OpenAsync();
+        await using (var block = new NpgsqlCommand(
+            "ALTER TABLE panel_setups ADD CONSTRAINT reject_phase6_save CHECK (title <> 'Rejected update')", connection))
+            await block.ExecuteNonQueryAsync();
+        Assert.Equal(HttpStatusCode.ServiceUnavailable,
+            (await PanelSetupApiTests.SaveCollectionAsync(client, firstId, operation,
+                PanelSetupApiTests.ValidWrite("Rejected update"), revision)).StatusCode);
+        Assert.Equal(first.ToString(), (await PanelSetupApiTests.ReadCommittedAsync(client, firstId)).ToString());
+        Assert.Equal(second.ToString(), (await PanelSetupApiTests.ReadCommittedAsync(client, secondId)).ToString());
+        await using (var unblock = new NpgsqlCommand(
+            "ALTER TABLE panel_setups DROP CONSTRAINT reject_phase6_save", connection))
+            await unblock.ExecuteNonQueryAsync();
+        var updatedRevision = await PanelSetupApiTests.ReadRevisionAsync(
+            await PanelSetupApiTests.SaveCollectionAsync(client, firstId, operation,
+                PanelSetupApiTests.ValidWrite("Rejected update"), revision));
+        await using var restartedHost = new PanelSetupTestHost(host.ConnectionString,
+            new NpgsqlConnectionStringBuilder(host.ConnectionString).Database!, host.ConnectionString);
+        using var restarted = restartedHost.CreateClient();
+        var restored = await PanelSetupApiTests.ReadCollectionAsync(restarted);
+        Assert.True(restored.GetProperty("initialized").GetBoolean());
+        var panels = restored.GetProperty("panels").EnumerateArray().ToArray();
+        Assert.Equal(2, panels.Length);
+        var updated = Assert.Single(panels, panel => panel.GetProperty("id").GetGuid() == firstId);
+        Assert.Equal("Rejected update", updated.GetProperty("title").GetString());
+        Assert.Equal(updatedRevision, updated.GetProperty("revision").GetGuid());
+        Assert.Equal(second.ToString(), Assert.Single(panels,
+            panel => panel.GetProperty("id").GetGuid() == secondId).ToString());
+    }
+
+    [Fact]
     public async Task DeleteCreatesMinimalTombstoneAndPreventsDelayedMutations()
     {
         await using var host = await postgres.CreateHostAsync();

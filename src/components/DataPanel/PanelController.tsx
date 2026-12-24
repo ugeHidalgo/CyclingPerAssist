@@ -157,7 +157,7 @@ export function PanelController({
   const successfulSource = useRef<PanelSourceState>({ status: "none" });
   const returnFocus = useRef<HTMLElement | null>(null);
   const retryAxisSelection = useRef<AxisSelection | null>(null);
-  const pendingSave = useRef<{ operationId: string; revision: string | null; snapshot: PanelSetup; entry?: PendingMutation } | null>(
+  const pendingSave = useRef<{ operationId: string; revision: string | null; snapshot: PanelSetup; entry?: PendingMutation; resultRevision?: string } | null>(
     pendingSaveRecovery ? {
       operationId: pendingSaveRecovery.operation.operationId,
       revision: pendingSaveRecovery.operation.precondition === "*" ? null : pendingSaveRecovery.operation.precondition.slice(1, -1),
@@ -597,6 +597,11 @@ export function PanelController({
 
   function handleSave() {
     returnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    if (saving) {
+      reportOperationError("Pending operation requires recovery", new Error("Save in progress"),
+        "Wait for the current save to finish before starting another operation.");
+      return;
+    }
     if (mutationsBlocked) {
       reportOperationError("Pending operations require recovery", new Error("Multiple unresolved panel operations"),
         "Reload to recover pending operations before changing this panel.");
@@ -751,6 +756,11 @@ export function PanelController({
   async function confirmSave() {
     if (!savePrompt || saving) return;
     setSaving(true);
+    setSavePrompt(null);
+    returnFocus.current = null;
+    const options = fileInputRef.current?.closest(".data-panel")
+      ?.querySelector<HTMLButtonElement>('button[aria-label="Options"]');
+    window.setTimeout(() => { if (options?.isConnected) options.focus(); }, 0);
     try {
       const local = pendingSave.current ? null : pendingHandle.current;
       let snapshot = savePrompt;
@@ -770,9 +780,10 @@ export function PanelController({
       }
       const operation = pendingSave.current ?? { operationId: crypto.randomUUID(), revision, snapshot };
       pendingSave.current = operation;
-      const result = await (operation.entry
+      const result = operation.resultRevision ? { revision: operation.resultRevision } : await (operation.entry
         ? replayPendingSave(operation.entry)
         : savePanelSetup(panel.id, operation.snapshot, operation));
+      operation.resultRevision = result.revision;
       const collection = await getPanelSetups();
       const committed = collection.panels.find((item) => item.id === panel.id);
       if (!committed || committed.revision !== result.revision ||
@@ -791,7 +802,25 @@ export function PanelController({
       setSavePrompt(null);
     } catch (cause) {
       setSavePrompt(null);
-      if (cause instanceof PanelSetupApiError && cause.status === 412 && pendingSave.current) {
+      if (cause instanceof PanelSetupApiError && (cause.status === 400 || cause.status === 409) &&
+          pendingSave.current && !pendingSave.current.resultRevision) {
+        try {
+          await removePendingMutation(pendingSave.current.operationId);
+          onOperationResolved(pendingSave.current.operationId);
+          pendingSave.current = null;
+          setOperationError({
+            title: "Panel setup could not be saved",
+            error: cause,
+            message: "The save was rejected. Your changes remain; correct them and confirm a new save.",
+          });
+        } catch (journalError) {
+          reportOperationError("Pending operation could not be cleared", journalError,
+            "The rejected save remains pending because its local journal could not be updated.");
+        }
+        return;
+      }
+      if (cause instanceof PanelSetupApiError && cause.status === 412 &&
+          pendingSave.current && !pendingSave.current.resultRevision) {
         try {
           const collection = await getPanelSetups();
           setConflict({
@@ -830,6 +859,7 @@ export function PanelController({
             selected={selected}
             onSelect={onSelect}
             label={panel.label}
+            saving={saving}
             onDelete={handleDelete}
             dataAreaRef={dataAreaRef}
             onGeometryChange={(geometry) =>

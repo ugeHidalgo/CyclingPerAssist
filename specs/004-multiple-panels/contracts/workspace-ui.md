@@ -39,6 +39,10 @@ null even when other panels remain.
 
 ## Conflict resolution
 
+After a save is confirmed, the request runs without blocking editing of either the target or
+other panels. Report its pending state, block another mutation of that target, and retain edits
+made after the saved snapshot as dirty.
+
 After an operation has a terminal result and the current authoritative state has been loaded,
 show an explicit conflict choice if its precondition failed, deletion returned `404`, or the
 state differs from the confirmed result. Preserve the current panel and edits while the choice is open. If loading

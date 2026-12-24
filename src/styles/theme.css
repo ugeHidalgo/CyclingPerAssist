@@ -255,6 +255,19 @@ input {
   outline-offset: -3px;
 }
 
+.data-panel__saving {
+  position: absolute;
+  top: 29px;
+  right: 4px;
+  z-index: 1;
+  padding: 2px 6px;
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  pointer-events: none;
+}
+
 .data-panel__chart {
   display: flex;
   flex-direction: column;

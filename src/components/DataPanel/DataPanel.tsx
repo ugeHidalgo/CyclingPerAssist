@@ -15,6 +15,7 @@ interface DataPanelProps {
   selected: boolean;
   onSelect: () => void;
   label: string;
+  saving: boolean;
   onDelete: () => void;
   dataAreaRef: RefObject<HTMLDivElement | null>;
   onGeometryChange: (setup: PanelSetup) => void;
@@ -44,6 +45,7 @@ export function DataPanel({
   selected,
   onSelect,
   label,
+  saving,
   onDelete,
   dataAreaRef,
   onGeometryChange,
@@ -198,6 +200,7 @@ export function DataPanel({
           <path d="M3 3l10 10M13 3L3 13" fill="none" stroke="currentColor" strokeWidth="2" />
         </svg>
       </button>
+      {saving && <span className="data-panel__saving" role="status">Saving {label}...</span>}
       <div className="data-panel__chart">{chart}</div>
       <OptionsPanel
         selectedFileName={selectedFileName}
